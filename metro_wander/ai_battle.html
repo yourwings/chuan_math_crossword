@@ -3,380 +3,76 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>北京地铁漫游 - AI对战模式</title>
-  <link rel="stylesheet" href="metro_styles.css">
-  <style>
-    .game-container {
-      margin-top: 10px;
-      padding: 15px;
-      background-color: #f9f9f9;
-      border-radius: 8px;
-      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
-      position: relative;
-    }
-    
-    h1 {
-      font-size: 1.5rem;
-      margin-bottom: 5px;
-    }
-
-    .game-info {
-      display: flex;
-      justify-content: space-between;
-      margin-bottom: 15px;
-      padding: 10px;
-      background-color: #f0f0f0;
-      border-radius: 5px;
-      flex-wrap: wrap;
-    }
-
-    .game-info div {
-      font-size: 16px;
-      font-weight: bold;
-    }
-
-    .card-area {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      margin-bottom: 15px;
-    }
-
-    .table-cards {
-      min-height: 120px;
-      padding: 10px;
-      background-color: #e8f4fc;
-      border-radius: 8px;
-      border: 2px dashed #0078d7;
-    }
-
-    .player-hand, .ai-hand {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 5px;
-      padding: 8px;
-      background-color: #f5f5f5;
-      border-radius: 8px;
-      min-height: 100px;
-    }
-
-    .ai-hand {
-      background-color: #f5e8e8;
-      display: none; /* 默认隐藏AI手牌区域 */
-    }
-
-    .card {
-      width: 75px;
-      height: 110px;
-      background-color: white;
-      border-radius: 8px;
-      border: 1px solid #ddd;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      align-items: center;
-      cursor: pointer;
-      transition: transform 0.2s;
-      position: relative;
-      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-    }
-
-    .card:hover {
-      transform: translateY(-5px);
-    }
-
-    .card.selected {
-      border: 2px solid #0078d7;
-      box-shadow: 0 0 10px rgba(0, 120, 215, 0.5);
-    }
-
-    .card.function-card {
-      background-color: #ffe8cc;
-    }
-
-    .card.taxi {
-      background-color: #fff2cc;
-    }
-
-    .card.bus {
-      background-color: #e6f2ff;
-    }
-
-    .card-back {
-      background-color: #d4ebf2;
-      background-image: linear-gradient(45deg, #b8e0ed 25%, transparent 25%, transparent 75%, #b8e0ed 75%, #b8e0ed),
-                        linear-gradient(45deg, #b8e0ed 25%, transparent 25%, transparent 75%, #b8e0ed 75%, #b8e0ed);
-      background-size: 20px 20px;
-      background-position: 0 0, 10px 10px;
-    }
-
-    .station-name {
-      font-weight: bold;
-      text-align: center;
-      font-size: 14px;
-      margin-bottom: 5px;
-    }
-
-    .station-lines {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      gap: 2px;
-    }
-
-    .line-tag {
-      width: 20px;
-      height: 20px;
-      border-radius: 50%;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      font-size: 10px;
-      font-weight: bold;
-      color: white;
-    }
-    
-    /* 地铁线路实际颜色 */
-    .line-1 { background-color: #A52A2A; } /* 一号线 - 红色 */
-    .line-2 { background-color: #0000FF; } /* 二号线 - 蓝色 */
-    .line-4 { background-color: #008000; } /* 四号线 - 绿色 */
-    .line-5 { background-color: #800080; } /* 五号线 - 紫色 */
-    .line-6 { background-color: #FFA500; } /* 六号线 - 橙色 */
-    .line-7 { background-color: #FFC0CB; } /* 七号线 - 粉色 */
-    .line-8 { background-color: #008B8B; } /* 八号线 - 青色 */
-    .line-9 { background-color: #006400; } /* 九号线 - 深绿色 */
-    .line-10 { background-color: #4682B4; } /* 十号线 - 钢蓝色 */
-    .line-13 { background-color: #FFFF00; } /* 十三号线 - 黄色 */
-    .line-14 { background-color: #B8860B; } /* 十四号线 - 暗金色 */
-    .line-15 { background-color: #FF00FF; } /* 十五号线 - 品红色 */
-    .line-16 { background-color: #00FFFF; } /* 十六号线 - 青绿色 */
-    .line-17 { background-color: #FF4500; } /* 十七号线 - 橙红色 */
-    .line-19 { background-color: #00FF00; } /* 十九号线 - 亮绿色 */
-    .line-S1 { background-color: #808080; } /* S1线 - 灰色 */
-    .line-sdjc { background-color: #C0C0C0; } /* 首都机场线 - 银色 */
-    .line-dxjc { background-color: #D2B48C; } /* 大兴机场线 - 棕褐色 */
-    .line-xjl { background-color: #E6E6FA; } /* 西郊线 - 淡紫色 */
-    .line-fs { background-color: #F0E68C; } /* 房山线 - 卡其色 */
-    .line-cp { background-color: #98FB98; } /* 昌平线 - 淡绿色 */
-    .line-yz { background-color: #DDA0DD; } /* 亦庄线 - 淡紫色 */
-    .line-bt { background-color: #AFEEEE; } /* 八通线 - 淡青色 */
-    .line-dx { background-color: #FFB6C1; } /* 大兴线 - 淡粉色 */
-
-    .function-icon {
-      font-size: 24px;
-      margin-bottom: 5px;
-    }
-
-    .action-buttons {
-      display: flex;
-      justify-content: center;
-      gap: 10px;
-      margin-top: 15px;
-    }
-
-    .action-button {
-      padding: 8px 15px;
-      background-color: #0078d7;
-      color: white;
-      border: none;
-      border-radius: 4px;
-      cursor: pointer;
-      font-weight: bold;
-    }
-
-    .action-button:hover {
-      background-color: #005a9e;
-    }
-
-    .action-button:disabled {
-      background-color: #cccccc;
-      cursor: not-allowed;
-    }
-
-    .game-message {
-      margin: 15px 0;
-      padding: 10px;
-      background-color: #e8f4fc;
-      border-radius: 5px;
-      text-align: center;
-      font-weight: bold;
-    }
-
-    .game-result {
-      margin-top: 20px;
-      padding: 20px;
-      border-radius: 8px;
-      text-align: center;
-      display: none;
-      box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
-      max-width: 500px;
-      margin-left: auto;
-      margin-right: auto;
-    }
-
-    .game-result h2 {
-      font-size: 24px;
-      margin-bottom: 15px;
-    }
-
-    .game-result.win {
-      background-color: #d4edda;
-      border: 2px solid #155724;
-    }
-
-    .game-result.win h2 {
-      color: #155724;
-    }
-
-    .game-result.lose {
-      background-color: #f8d7da;
-      border: 2px solid #721c24;
-    }
-
-    .game-result.lose h2 {
-      color: #721c24;
-    }
-    
-    .game-stats {
-      background-color: rgba(255, 255, 255, 0.7);
-      padding: 15px;
-      border-radius: 5px;
-      margin: 15px 0;
-      text-align: left;
-    }
-    
-    .game-stats h3 {
-      text-align: center;
-      margin-bottom: 10px;
-      color: #333;
-    }
-    
-    .hidden-cards-info {
-      background-color: #f0f0f0;
-      padding: 5px 10px;
-      border-radius: 4px;
-      margin-bottom: 10px;
-      font-size: 14px;
-      color: #666;
-    }
-    .debug-info {
-      position: absolute;
-      top: 10px;
-      right: 10px;
-      background-color: rgba(255, 255, 255, 0.95);
-      border: 1px solid #ddd;
-      border-radius: 5px;
-      padding: 10px;
-      width: 250px;
-      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
-      z-index: 100;
-      max-height: 80vh;
-      overflow-y: auto;
-    }
-    
-    .debug-info h3 {
-      margin-top: 0;
-      padding-bottom: 5px;
-      border-bottom: 1px solid #eee;
-      color: #333;
-    }
-    
-    .debug-info h4 {
-      margin: 10px 0 5px;
-      color: #0078d7;
-    }
-    
-    #debug-content {
-      font-size: 14px;
-    }
-    
-    #debug-content ul {
-      margin: 5px 0;
-      padding-left: 20px;
-    }
-    
-    #debug-content p {
-      margin: 5px 0;
-    }
-  </style>
+  <meta name="theme-color" content="#f8f5eb">
+  <title>小川地铁漫游 · AI 对战</title>
+  <link rel="stylesheet" href="ai_battle.css">
 </head>
 <body>
-  <div class="container">
-    <header>
-      <h1>北京地铁漫游 - AI对战模式</h1>
-      <a href="main.html" class="back-link" style="display: none;">返回主页</a>
+  <main class="game-container">
+    <header class="page-header">
+      <a class="home-link" href="main.html" aria-label="返回游戏主页">⌂ <span>游戏大厅</span></a>
+      <h1>小川地铁漫游</h1>
+      <button id="read-hint-btn" class="quiet-button">🔊 听提示</button>
     </header>
-
-    <div class="game-container">
-      <div class="game-info">
-        <div id="player-cards-count">玩家手牌: 8</div>
-        <div id="ai-cards-count">AI手牌: 8</div>
-        <div id="deck-count">牌堆剩余: 0</div>
-        <div id="current-turn">当前回合: 玩家</div>
+    <div class="battle-layout">
+    <div class="play-column">
+    <section class="trip-board" aria-label="我们的旅程">
+      <div class="board-top"><span class="trip-label">BEIJING / 地铁接龙</span><span id="current-turn" class="turn-pill"></span></div>
+      <div class="journey">
+        <div class="previous-stop"><span class="eyebrow">上一站</span><strong id="previous-name">出发啦</strong><span class="small-note" id="previous-help">先坐一次地铁吧</span></div>
+        <div class="track" aria-hidden="true"><span>→</span></div>
+        <div class="current-stop"><span class="eyebrow">当前位置</span><h2 id="current-name"></h2><div id="current-lines" class="station-lines"></div></div>
       </div>
-
-      <div class="game-message" id="game-message">游戏开始！请选择一种出牌方式</div>
-
-      <div class="card-area">
-        <h3>桌面牌</h3>
-        <div class="table-cards" id="table-cards">
-          <!-- 桌面牌将在这里显示 -->
-        </div>
-
-        <h3>AI手牌</h3>
-        <div class="ai-hand" id="ai-hand">
-          <!-- AI手牌将在这里显示 -->
-        </div>
-
-        <h3>玩家手牌</h3>
-        <div class="player-hand" id="player-hand">
-          <!-- 玩家手牌将在这里显示 -->
-        </div>
-      </div>
-
-      <div class="action-buttons">
-        <button id="play-metro-btn" class="action-button">坐地铁</button>
-        <button id="play-taxi-btn" class="action-button">乘出租</button>
-        <button id="play-bus-btn" class="action-button">坐公交</button>
-        <button id="draw-card-btn" class="action-button">摸牌</button>
-        <button id="cancel-selection-btn" class="action-button">取消选择</button>
-      </div>
-
-      <div class="game-result" id="game-result" style="display: none;"></div>
-
-      <div class="action-buttons">
-        <button id="new-game-btn" class="action-button">开始新游戏</button>
-        <button id="back-to-main" class="action-button">返回主页</button>
-      </div>
+      <p id="position-info" class="sr-only"></p>
+      <div class="travelers"><span id="player-cards-count"></span><span id="ai-cards-count"></span></div>
+    </section>
+    <section class="coach" aria-label="下一步">
       
-      <div class="game-rules" style="margin-top: 20px; text-align: left; display: none;">
-        <h3 style="cursor: pointer;" onclick="document.querySelector('.game-rules-content').style.display = document.querySelector('.game-rules-content').style.display === 'none' ? 'block' : 'none';">游戏规则 ▼</h3>
-        <div class="game-rules-content" style="display: none; padding: 10px; background-color: #f0f0f0; border-radius: 5px;">
-          <p><strong>游戏目标：</strong>先出完手中的所有牌即获胜。</p>
-          <p><strong>出牌规则：</strong></p>
-          <ul>
-            <li><strong>坐地铁：</strong>出一张地铁站牌或者两张地铁牌，该站必须与桌面上最后一张地铁站牌共享至少一条地铁线路。</li>
-            <li><strong>乘出租：</strong>出一张出租车牌并摸一张牌；之后可以选择出一张地铁站牌，该地铁站牌可以连接任意两个地铁站，即使它们没有共同线路。</li>
-            <li><strong>坐公交：</strong>出一张公交车牌，将当前最后一张地铁站牌和倒数第二张地铁站牌位置交换；之后可以选择出一张地铁站牌，规则与坐地铁一致。</li>
-          </ul>
-          <p><strong>摸牌：</strong>如果无法按规则出牌，必须摸一张牌。</p>
-        </div>
+      <div class="coach-copy"><strong id="game-message" role="status" aria-live="polite"></strong><p id="selection-help"></p><p id="last-action" class="last-action" aria-live="polite"></p></div>
+    </section>
+    <section class="hand-section" aria-label="你的车票">
+      <div class="section-heading"><h2>我的手牌</h2><span id="hand-hint">✓ 可出牌</span></div>
+      <div class="player-hand" id="player-hand"></div>
+    </section>
+    <div class="action-dock">
+      <div class="action-buttons" aria-label="乘车操作">
+        <button id="play-metro-btn" class="action-button primary" hidden>确认出牌</button>
+        <button id="play-taxi-btn" class="action-button primary" hidden>使用出租车</button>
+        <button id="play-bus-btn" class="action-button primary" hidden>使用公交车</button>
+        <button id="draw-card-btn" class="action-button secondary">摸一张牌</button>
+        <button id="cancel-selection-btn" class="quiet-button" hidden>取消选择</button>
       </div>
     </div>
-  </div>
-
+    <section class="game-result" id="game-result" role="status" hidden></section>
+    </div>
+    <aside class="map-panel" aria-label="北京地铁线路图">
+      <div class="map-header"><div><span class="map-kicker">BEIJING METRO</span><h2>北京地铁线路图</h2></div><span class="map-live">对局路线</span></div>
+      <p id="route-caption" role="status" aria-live="polite">准备出发</p>
+      <div id="network-map"></div>
+      <div class="map-controls"><button id="map-zoom-in" aria-label="放大地图">＋</button><button id="map-zoom-out" aria-label="缩小地图">−</button><button id="map-overview">全线网</button><button id="map-locate">当前位置</button><button id="map-replay">重播路线</button></div>
+      <p class="map-note">实线：地铁线路 · 虚线：出租车 / 公交游戏移动示意<br>拖动地图平移，使用 ＋ / − 缩放。地铁移动沿线路显示。</p>
+      <details class="map-source"><summary>数据来源与范围</summary><p><a href="https://map.amap.com/subway/index.html" target="_blank" rel="noopener noreferrer">高德地图地铁线网</a> · 2026-12-02 数据快照。线路示意坐标，非地理比例；不含亦庄 T1，不代表实时运营信息。游戏站牌沿用项目现有规则。</p></details>
+    </aside>
+    </div>
+    <details class="grownup-panel">
+      <summary>规则与设置</summary>
+      <div class="grownup-content">
+        <p>目标：先出完手牌。每人先发 8 张，翻地铁站作为起点；起点功能牌放回牌底。</p>
+        <ul>
+          <li>地铁：与当前站同线路，可依次出 1–2 张，每张分别校验。</li>
+          <li>出租车：立即摸 1 张，再可出任意 1 张地铁牌；摸牌后才判胜。</li>
+          <li>公交：回到上一个位置，再可出 1 张同线路地铁牌。没有上一站时不可用。</li>
+          <li>摸牌：摸 1 张后结束回合。牌堆耗尽时保留最近两个位置，其余弃牌洗回。</li>
+        </ul>
+        <p>选择手牌后确认出牌；追加阶段可结束回合。没有合法追加牌时自动切换回合。</p>
+        <p id="deck-count"></p>
+        <div id="adult-actions"><button id="new-game-btn" class="quiet-button">重新开始</button></div>
+        <div id="restart-confirm" class="restart-confirm" hidden><p>重新开始将结束当前对局，是否继续？</p><button id="confirm-restart-btn" class="action-button secondary">重新开始</button><button id="keep-playing-btn" class="quiet-button">继续对局</button></div>
+        <h3 id="ai-hand-title" hidden>AI 手牌（调试）</h3><div class="ai-hand" id="ai-hand"></div>
+        <details><summary>看看桌面牌</summary><div class="table-cards" id="table-cards"></div></details>
+      </div>
+    </details>
+  </main>
   <script type="module" src="ai_battle.js"></script>
-  <script>
-    // 显示游戏规则
-    document.addEventListener('DOMContentLoaded', () => {
-      // 显示游戏规则区域
-      document.querySelector('.game-rules').style.display = 'block';
-      
-      // 返回主页按钮事件
-      document.getElementById('back-to-main').addEventListener('click', () => {
-        window.location.href = 'main.html';
-      });
-    });
-  </script>
 </body>
 </html>

@@ -1,0 +1,133 @@
+:root { color-scheme: light; --ink:#233f42; --muted:#587275; --green:#127662; --paper:#f8f5eb; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--paper); color:var(--ink); font-family:ui-rounded,"PingFang SC","Microsoft YaHei",sans-serif; line-height:1.5; }
+button,a { -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
+button { font:inherit; cursor:pointer; }
+button:focus-visible,a:focus-visible,summary:focus-visible { outline:3px solid #175db5; outline-offset:4px; }
+[hidden] { display:none !important; }
+.game-container { max-width:1080px; margin:auto; padding:20px 24px 40px; }
+.page-header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:22px; }
+h1 { font-size:24px; margin:0; letter-spacing:1px; }
+.home-link { text-decoration:none; color:var(--muted); font-weight:700; padding:12px 0; }
+.quiet-button { min-height:48px; padding:10px 16px; color:var(--ink); background:transparent; border:1px solid #b9c9c3; border-radius:16px; font-weight:700; }
+.trip-board { background:#fff; border:2px solid #d5e5da; border-radius:28px; overflow:hidden; box-shadow:0 6px 0 #e3e9dc; }
+.board-top { display:flex; justify-content:space-between; align-items:center; padding:16px 24px 0; gap:12px; }
+.trip-label { color:var(--muted); font-size:14px; font-weight:700; letter-spacing:2px; }
+.turn-pill { background:#e1f2e6; color:#235840; padding:7px 14px; border-radius:30px; font-weight:800; }
+.journey { display:grid; grid-template-columns:1fr 100px 1.6fr; align-items:center; gap:18px; padding:12px 28px; }
+.previous-stop { display:flex; flex-direction:column; align-items:center; gap:7px; text-align:center; }
+.previous-stop strong { font-size:22px; }
+.eyebrow { font-size:14px; font-weight:700; color:var(--muted); }
+.small-note { font-size:13px; color:var(--muted); }
+.track { border-bottom:5px dotted #b1cbbb; text-align:center; }
+.track span { font-size:40px; display:inline-block; }
+.current-stop { text-align:center; border:2px solid #b9dcc7; background:#f1f8ef; border-radius:22px; padding:10px; }
+.current-stop h2 { font-size:32px; margin:4px 0 8px; }
+.station-lines { display:flex; gap:6px; flex-wrap:wrap; justify-content:center; }
+.line-tag { display:inline-flex; align-items:center; border:1px solid #d2dcd7; background:#fff; border-radius:8px; padding:3px 7px; font-weight:700; font-size:13px; color:#294346; }
+.line-dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:5px; border:1px solid #0002; flex-shrink:0; }
+.line-tag.matched { border:2px solid #127662; background:#e7f5eb; }
+.travelers { display:flex; justify-content:space-between; background:#f5f7f1; padding:12px 24px; font-weight:700; }
+.coach { display:flex; gap:16px; align-items:center; padding:16px 8px; min-height:100px; }
+.coach-face { flex-shrink:0; font-size:42px; width:66px; height:66px; background:#ffe7a3; border:2px solid #ecd58c; border-radius:24px; text-align:center; line-height:62px; }
+.coach-copy strong { font-size:23px; display:block; }
+.coach-copy p { margin:4px 0 0; color:var(--muted); font-size:15px; }
+.coach-copy .last-action { font-size:13px; }
+.section-heading { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:14px; }
+.section-heading h2 { font-size:20px; margin:0; }
+.section-heading span { font-size:14px; color:var(--muted); }
+.player-hand { display:grid; grid-template-columns:repeat(auto-fill,minmax(110px,1fr)); gap:12px; }
+.card { position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; min-width:0; min-height:166px; padding:16px 10px 12px; background:#fff; border:2px solid #d6ddd4; border-radius:20px; color:var(--ink); box-shadow:0 4px 0 #e0e4d9; font:inherit; }
+.card-icon { font-size:28px; line-height:1; }
+.station-name { font-size:20px; font-weight:800; overflow-wrap:anywhere; text-align:center; }
+.card-hint { font-size:12px; color:var(--muted); }
+.card.playable { border-color:#62aa82; }
+.card-status { font-size:12px; font-weight:700; color:#296a47; }
+.card.unplayable { background:#eeeee7; box-shadow:none; color:#65716d; }
+.card.unplayable .card-status { color:#64706b; }
+.card.selected { border:3px solid #127662; background:#e6f6e9; box-shadow:0 5px 0 #127662; transform:translateY(-3px); }
+.card.taxi.playable { background:#fff6d8; }
+.card.bus.playable { background:#edf3ff; }
+.action-dock { position:sticky; bottom:0; z-index:5; padding:18px 0 max(16px, env(safe-area-inset-bottom)); background:var(--paper); border-top:1px solid #dce2d6; margin-top:22px; }
+.action-buttons { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:12px; }
+.action-button { min-height:56px; border-radius:18px; padding:13px 24px; font-size:19px; font-weight:800; border:2px solid transparent; }
+.primary { color:white; background:var(--green); box-shadow:0 4px 0 #084c41; }
+.secondary { background:#ffdf87; color:#59421b; border-color:#e4c572; box-shadow:0 4px 0 #ddc27c; }
+.action-button:disabled,.quiet-button:disabled { opacity:.55; cursor:default; box-shadow:none; }
+.game-result { text-align:center; padding:26px; background:#e7f4e7; border:2px solid #bedcc3; border-radius:24px; margin-bottom:20px; }
+.game-result h2 { font-size:28px; margin:0 0 10px; }
+.game-result p { margin:8px 0 18px; }
+.grownup-panel { margin-top:16px; color:var(--muted); font-size:14px; }
+summary { cursor:pointer; padding:14px 0; min-height:48px; }
+.grownup-content { background:#fff9; border-radius:18px; padding:16px 22px; }
+.grownup-content li { margin-bottom:8px; }
+#adult-actions { display:flex; flex-wrap:wrap; gap:12px; }
+.restart-confirm { border:2px solid #ddc27c; padding:16px; margin-top:12px; border-radius:16px; }
+.restart-confirm button { margin:4px; }
+.ai-hand,.table-cards { display:flex; flex-wrap:wrap; gap:10px; }
+.ai-hand .card,.table-cards .card { width:125px; min-height:140px; }
+.sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+@media (hover:hover) { .player-hand .playable:hover { transform:translateY(-3px); } }
+@media(max-width:600px) {
+ .game-container { padding:12px 14px 28px; } h1 { font-size:18px; letter-spacing:0; }
+ .home-link span { display:none; } .home-link { font-size:26px; padding:0 8px; }
+ .page-header { gap:8px; margin-bottom:14px; } .page-header .quiet-button { font-size:14px; padding:8px; }
+ .board-top { padding:12px 14px 0; } .trip-label { font-size:11px; letter-spacing:0; } .turn-pill { font-size:13px; padding:6px 10px; }
+ .journey { grid-template-columns:1fr 28px 1.5fr; gap:8px; padding:16px 12px; }
+ .current-stop { padding:12px 8px; } .current-stop h2 { font-size:25px; } .previous-stop strong { font-size:18px; }
+ .small-note { font-size:11px; } .eyebrow { font-size:12px; } .track span { font-size:25px; }
+ .travelers { padding:10px 14px; font-size:14px; } .coach { gap:10px; padding:18px 0; }
+ .coach-face { width:48px; height:48px; font-size:32px; line-height:45px; border-radius:18px; }
+ .coach-copy strong { font-size:20px; } .coach-copy p { font-size:13px; }
+ .player-hand { grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; }
+ .card { min-height:159px; padding:12px 5px; gap:8px; border-radius:16px; } .station-name { font-size:18px; }
+ .line-tag { font-size:11px; padding:2px 4px; } .line-dot { width:8px; height:8px; margin-right:3px; }
+ .section-heading h2 { font-size:18px; } .section-heading span { font-size:12px; }
+ .action-button { font-size:17px; padding:12px 16px; } .action-buttons { gap:9px; }
+}
+@media(prefers-reduced-motion:no-preference) { .card { transition:transform .15s,box-shadow .15s; } }
+/* 学龄儿童：紧凑的对战信息、明确的操作与线路探索。 */
+:root { --ink:#233247; --muted:#607086; --green:#285ac4; --paper:#f1f4f8; }
+body { font-family:"PingFang SC","Microsoft YaHei",sans-serif; }
+.game-container { max-width:1560px; padding:18px 24px 32px; }
+h1 { font-size:23px; letter-spacing:0; }
+.page-header { margin-bottom:18px; }
+.trip-board { border:1px solid #dce3eb; border-radius:16px; box-shadow:none; }
+.board-top { padding:14px 18px 0; }
+.trip-label { font-size:11px; letter-spacing:1px; }
+.turn-pill { background:#e9f0ff; color:#285ac4; border-radius:8px; font-size:13px; }
+.journey { grid-template-columns:1fr 24px 1.4fr; padding:16px 18px; gap:12px; }
+.track { border:0; color:#93a2b5; }.track span { font-size:24px; }
+.current-stop { background:#f3f6fc; border:1px solid #d8e3f8; border-radius:10px; }
+.current-stop h2 { font-size:26px; }.previous-stop strong { font-size:20px; }
+.travelers { background:#f8faff; padding:10px 18px; font-size:14px; }
+.coach { min-height:94px; padding:16px 2px; }.coach-copy strong { font-size:19px; }.coach-copy p { font-size:13px; }.coach-copy .last-action { font-size:12px; }
+.section-heading h2 { font-size:18px; }.section-heading span { font-size:12px; }
+.player-hand { grid-template-columns:repeat(auto-fill,minmax(110px,1fr)); gap:10px; }
+.card { min-height:148px; gap:8px; border-radius:12px; padding:12px 7px; border:1px solid #cbd6e4; box-shadow:0 2px 4px #23324708; }
+.card-icon { font-size:22px; }.station-name { font-size:18px; }.card-status { font-size:11px; }
+.card.playable { border:2px solid #708fc8; }.card.selected { border:2px solid #285ac4; background:#eaf1ff; box-shadow:0 3px 0 #285ac4; }
+.card.unplayable { background:#e9edf2; color:#6c7889; }.line-tag.matched { border-color:#285ac4; background:#eaf1ff; }
+.quiet-button,.action-button { border-radius:10px; min-height:46px; font-size:15px; }.primary { box-shadow:none; }.secondary { background:#fff; border-color:#c4d0e3; color:#304567; box-shadow:none; }
+.action-dock { padding:12px 0; margin-top:16px; }.game-result { background:#edf3ff; border:1px solid #d4e0f5; border-radius:14px; }
+.grownup-panel { font-size:13px; }.map-panel { display:none; }
+@media(min-width:768px) {
+ .battle-layout { display:grid; grid-template-columns:minmax(320px, .9fr) minmax(360px, 1.3fr); gap:20px; align-items:start; }
+ .play-column { min-width:0; }.map-panel { display:block; position:sticky; top:16px; background:#fff; border:1px solid #dce3eb; border-radius:16px; overflow:hidden; min-width:0; }
+ .map-header { display:flex; justify-content:space-between; align-items:center; padding:18px 20px 0; }.map-header h2 { margin:4px 0 0; font-size:20px; }.map-kicker { font-size:10px; letter-spacing:2px; color:#788ba5; }.map-live { font-size:12px; color:#285ac4; padding:5px 9px; background:#eaf1ff; border-radius:6px; }
+ #route-caption { font-size:13px; min-height:38px; margin:12px 20px 0; color:#304567; }
+ #network-map { height:clamp(370px,57vh,640px); background:#fcfdff; overflow:hidden; }
+ #network-map svg { width:100%; height:100%; touch-action:none; cursor:grab; }
+ #network-map svg:active { cursor:grabbing; }
+ .map-labels text { font-size:19px; fill:#47576b; paint-order:stroke; stroke:#fff; stroke-width:4px; stroke-linejoin:round; }
+ .station-label { display:none; }.map-detail .station-label { display:block; }
+ .map-endpoint { font-size:28px; font-weight:700; fill:#172c4b; paint-order:stroke; stroke:#fff; stroke-width:8px; }
+ .map-controls { display:flex; gap:6px; padding:12px 16px; flex-wrap:wrap; border-top:1px solid #edf0f5; }
+ .map-controls button { min-height:40px; min-width:40px; padding:8px 10px; background:#f5f7fb; border:1px solid #dbe2ed; border-radius:8px; color:#304567; font-size:12px; }
+ .map-note { font-size:11px; color:#64748b; margin:0 18px 8px; line-height:1.7; }.map-source { font-size:11px; color:#64748b; margin:0 18px; }.map-source summary { min-height:32px; padding:6px 0; }.map-source p { line-height:1.7; }
+}
+@media(min-width:768px) and (max-width:1000px) {
+ .game-container { padding:14px; }.battle-layout { grid-template-columns:minmax(300px,.85fr) minmax(350px,1fr); gap:14px; }.trip-label { font-size:10px; letter-spacing:0; }.journey { gap:6px; padding:12px; }.current-stop h2 { font-size:22px; }.previous-stop strong { font-size:17px; }
+ .player-hand { grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; }.station-name { font-size:16px; }.line-tag { font-size:11px; padding:2px 4px; }
+}
+@media(max-width:767px) { .game-container { max-width:680px; padding:12px 14px; }.player-hand { grid-template-columns:repeat(3,minmax(0,1fr)); }.page-header h1 { font-size:19px; }.card { min-height:145px; }.home-link span { display:none; } }
