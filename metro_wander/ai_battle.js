@@ -13,6 +13,10 @@ let mapBusy = false;
 let debugMode = false;
 let lastAction = '';
 let lastDrawn = null;
+let lastActor = 'player';
+let movementMode = null;
+let turnNotice = '';
+let resultDismissed = false;
 const endButton = document.createElement('button');
 endButton.id = 'end-turn-btn';
 endButton.className = 'action-button';
@@ -32,6 +36,10 @@ function initializeGame() {
   mode = null;
   lastAction = '对局开始。先出完手牌即可获胜。';
   lastDrawn = null;
+  lastActor = 'player';
+  movementMode = null;
+  turnNotice = '';
+  resultDismissed = false;
   $('restart-confirm').hidden = true;
   globalThis.speechSynthesis?.cancel();
   mapBusy = false;
@@ -39,11 +47,12 @@ function initializeGame() {
   render();
 }
 function phaseMessage() {
-  if (mapBusy) return '路线演示中';
+  if (mapBusy) return `${lastActor === 'ai' ? 'AI' : '你'}正在${{metro:'乘地铁',taxi:'乘出租车',bus:'坐公交回退'}[movementMode] || '移动'}…`;
   if (game.winner) return game.winner === 'player' ? '你获胜了！' : 'AI 获胜';
   if (game.turn === 'ai') return 'AI 回合';
   if (selected) return selected.type === 'station' ? `前往 ${selected.name}`
     : selected.type === 'taxi' ? '出租车：前往任意站' : `公交：返回 ${game.previous?.name}`;
+  if (turnNotice) return turnNotice;
   if (!game.legalCards('player').length) return '暂无可出牌，请摸牌';
   return ({ start: '你的回合',
     'metro-second': '可再出一张地铁牌',
@@ -69,9 +78,13 @@ function render(message = '') {
   $('game-message').textContent = message || phaseMessage();
   $('selection-help').textContent = selectionHelp();
   $('last-action').textContent = lastAction;
+  $('turn-status').classList.toggle('ai-active', !game.winner && (mapBusy ? lastActor === 'ai' : game.turn === 'ai'));
+  $('turn-status').classList.toggle('turn-ready', !game.winner && !mapBusy && game.turn === 'player');
   $('current-name').textContent = game.current.name;
   $('previous-name').textContent = game.previous?.name || '暂无上一站';
   $('previous-help').textContent = game.previous ? '公交可返回此站' : '起点暂不可使用公交';
+  $('previous-lines').replaceChildren();
+  if (game.previous) appendLines($('previous-lines'), game.previous.lines);
   $('current-lines').replaceChildren();
   appendLines($('current-lines'), game.current.lines);
   $('hand-hint').textContent = mapBusy ? '正在移动' : active ? '✓ 可出牌' : '等待对手出牌';
@@ -104,6 +117,10 @@ function render(message = '') {
           }
           selected = selected === card ? null : card;
           mode = selected?.type || null;
+          turnNotice = '';
+          if (selected?.type === 'station') routeMap?.preview?.(selected.name);
+          else if (selected?.type === 'bus') routeMap?.preview?.(game.previous.name);
+          else routeMap?.clearPreview?.();
           render();
           if (selected) buttons[selected.type].focus?.({ preventScroll: true });
           else $(`player-card-${index}`).focus?.({ preventScroll: true });
@@ -138,22 +155,31 @@ function render(message = '') {
   endButton.hidden = !active || game.phase === 'start';
   endButton.disabled = !active || game.phase === 'start';
   const result = $('game-result');
-  result.hidden = !game.winner;
-  result.style.display = game.winner ? 'block' : 'none';
-  if (game.winner) {
+  const showResult = !!game.winner && !mapBusy && !resultDismissed;
+  result.hidden = !showResult;
+  result.style.display = showResult ? 'block' : 'none';
+  if (!showResult) result.close?.();
+  if (showResult) {
     result.className = `game-result ${game.winner === 'player' ? 'win' : 'lose'}`;
     result.replaceChildren();
     const title = document.createElement('h2'); title.textContent = phaseMessage();
     const text = document.createElement('p'); text.textContent = `本局出牌 ${game.stats.totalCards} 张 · 地铁 ${game.stats.metroStations} 次 · 出租车 ${game.stats.taxiRides} 次 · 公交 ${game.stats.busRides} 次`;
     const again = document.createElement('button'); again.className = 'action-button primary';
     again.textContent = '再来一局'; again.addEventListener('click', initializeGame);
-    result.appendChild(title); result.appendChild(text); result.appendChild(again);
+    const review = document.createElement('button'); review.className = 'quiet-button';
+    review.textContent = '查看棋局'; review.addEventListener('click', dismissResult);
+    result.appendChild(title); result.appendChild(text); result.appendChild(again); result.appendChild(review);
+    if (!result.open) { result.showModal?.(); again.focus?.(); }
   }
 }
-function afterAction(message, movement = null) {
+function afterAction(message, movement = null, actor = 'player') {
   selected = null;
   mode = null;
   lastAction = message;
+  lastActor = actor;
+  movementMode = movement?.mode || null;
+  turnNotice = actor === 'ai' && game.turn === 'player' && !game.winner ? 'AI 已结束回合 · 轮到你了' : '';
+  routeMap?.clearPreview?.();
   const actionGame = game;
   const animation = movement ? routeMap?.animate(movement) : null;
   mapBusy = !!animation;
@@ -175,7 +201,9 @@ function scheduleAI() {
       const result = game.aiStep();
       const message = result.action === 'draw' ? (result.card ? 'AI 摸了一张牌。' : '无可摸牌，AI 结束回合。')
         : result.action === 'end' ? 'AI 结束回合。' : `AI 打出 ${result.card.name}。${result.card.type === 'taxi' ? '并摸了一张牌。' : ''}`;
-      afterAction(message, result.movement);
+      const icon = result.action === 'draw' ? '🎴' : {metro:'🚇', taxi:'🚕', bus:'🚌'}[result.movement?.mode || result.card?.type] || '✓';
+      const detail = result.movement ? `${icon} AI：${result.movement.from} → ${result.movement.to}` : `${icon} ${message}`;
+      afterAction(detail, result.movement, 'ai');
     }, 1600);
   }
 }
@@ -206,8 +234,15 @@ $('cancel-selection-btn').addEventListener('click', () => {
   if (game.turn !== 'player' || game.winner || mapBusy) return;
   selected = null;
   mode = null;
+  routeMap?.clearPreview?.();
   render();
 });
+function dismissResult() {
+  resultDismissed = true;
+  $('game-result').close?.();
+  render();
+}
+$('game-result').addEventListener('cancel', event => { event.preventDefault(); dismissResult(); });
 $('new-game-btn').addEventListener('click', () => { $('restart-confirm').hidden = false; });
 $('confirm-restart-btn').addEventListener('click', initializeGame);
 $('keep-playing-btn').addEventListener('click', () => { $('restart-confirm').hidden = true; });

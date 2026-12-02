@@ -19,14 +19,14 @@
     <section class="trip-board" aria-label="我们的旅程">
       <div class="board-top"><span class="trip-label">BEIJING / 地铁接龙</span><span id="current-turn" class="turn-pill"></span></div>
       <div class="journey">
-        <div class="previous-stop"><span class="eyebrow">上一站</span><strong id="previous-name">出发啦</strong><span class="small-note" id="previous-help">先坐一次地铁吧</span></div>
+        <div class="previous-stop"><span class="eyebrow">上一站</span><strong id="previous-name">暂无上一站</strong><div id="previous-lines" class="station-lines"></div><span class="small-note" id="previous-help">先坐一次地铁吧</span></div>
         <div class="track" aria-hidden="true"><span>→</span></div>
         <div class="current-stop"><span class="eyebrow">当前位置</span><h2 id="current-name"></h2><div id="current-lines" class="station-lines"></div></div>
       </div>
       <p id="position-info" class="sr-only"></p>
       <div class="travelers"><span id="player-cards-count"></span><span id="ai-cards-count"></span></div>
     </section>
-    <section class="coach" aria-label="下一步">
+    <section class="coach" id="turn-status" aria-label="回合状态">
       
       <div class="coach-copy"><strong id="game-message" role="status" aria-live="polite"></strong><p id="selection-help"></p><p id="last-action" class="last-action" aria-live="polite"></p></div>
     </section>
@@ -43,7 +43,7 @@
         <button id="cancel-selection-btn" class="quiet-button" hidden>取消选择</button>
       </div>
     </div>
-    <section class="game-result" id="game-result" role="status" hidden></section>
+    <dialog class="game-result" id="game-result" aria-label="对局结果" hidden></dialog>
     </div>
     <aside class="map-panel" aria-label="北京地铁线路图">
       <div class="map-header"><div><span class="map-kicker">BEIJING METRO</span><h2>北京地铁线路图</h2></div><span class="map-live">对局路线</span></div>

@@ -6,8 +6,8 @@ export function createRouteMap() {
   const host=document.getElementById('network-map');
   if (!host) return null;
   const canvas=svg('svg', {role:'img','aria-label':'北京地铁线网，可缩放和拖动查看'});
-  const base=svg('g'),labels=svg('g',{class:'map-labels'}),overlay=svg('g');
-  canvas.append(base,labels,overlay);host.append(canvas);
+  const base=svg('g'),labels=svg('g',{class:'map-labels'}),overlay=svg('g'),selectionLayer=svg('g',{'data-layer':'selection'});
+  canvas.append(base,labels,overlay,selectionLayer);host.append(canvas);
   const stationMap=new Map();
   for(const line of network.lines) {
     base.append(svg('polyline',{points:line.points.map(p=>p.join(',')).join(' '),fill:'none',stroke:line.color,'stroke-width':6,'stroke-linejoin':'round','stroke-linecap':'round'}));
@@ -31,7 +31,7 @@ export function createRouteMap() {
   }
   const points=network.lines.flatMap(l=>l.points),xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
   const full=[Math.min(...xs)-80,Math.min(...ys)-80,Math.max(...xs)-Math.min(...xs)+160,Math.max(...ys)-Math.min(...ys)+160];
-  let view=[...full], current=null, frame=null, resolveAnimation=null, lastMovement=null, drag=null;
+  let view=[...full], current=null, frame=null, resolveAnimation=null, lastMovement=null, drag=null, previewState=null;
   const visible=()=>matchMedia('(min-width: 768px)').matches;
   const setView=v=>{ view=v;canvas.setAttribute('viewBox',v.join(' '));canvas.classList.toggle('map-detail',v[2]<1800); };
   const fit=pts=>{
@@ -48,11 +48,13 @@ export function createRouteMap() {
   };
   function cancel() { if(frame!==null) cancelAnimationFrame(frame);frame=null; if(resolveAnimation) resolveAnimation();resolveAnimation=null; }
   function locate(name,reset=false) {
+    clearPreview(false);
     cancel(); current=name; lastMovement=null; overlay.replaceChildren();
     const station=stationMap.get(name);if(station) {pin(station.point,name);if(reset && visible()) fit([station.point]);}
     document.getElementById('route-caption').textContent=`当前位置 · ${name}`;
   }
   function animate(movement) {
+    clearPreview(false);
     cancel();lastMovement=movement;current=movement.to;
     const route=findRoute(network,movement);
     overlay.replaceChildren();
@@ -64,11 +66,20 @@ export function createRouteMap() {
     const path=svg('path',{d,fill:'none',stroke:color,'stroke-width':10,'stroke-linejoin':'round'});
     if(mode!=='metro')path.setAttribute('stroke-dasharray','18 12');overlay.append(path);
     pin(points[0],movement.from,'#66778c');pin(points.at(-1),movement.to,color);
-    const marker=svg('circle',{r:12,fill:'#fff',stroke:color,'stroke-width':6});overlay.append(marker);
+    const marker=svg('g',{'data-vehicle':mode,role:'img','aria-label':{metro:'地铁',taxi:'出租车',bus:'公交车'}[mode]});
+    const vehicle=svg('g');
+    vehicle.append(svg('circle',{r:22,fill:'#fff',stroke:color,'stroke-width':3}));
+    const icon=svg('text',{x:0,y:1,'text-anchor':'middle','dominant-baseline':'central','font-size':30});
+    icon.textContent={metro:'🚇',taxi:'🚕',bus:'🚌'}[mode];
+    vehicle.append(icon);marker.append(vehicle);overlay.append(marker);
     const caption=`${mode==='metro'?route.line.name:mode==='taxi'?'出租车 · 跨站示意':'公交 · 回退示意'}：${movement.from} → ${movement.to}`;
     document.getElementById('route-caption').textContent=caption;
     if(visible())fit(points);
-    const setMarker=p=>{marker.setAttribute('cx',p[0]);marker.setAttribute('cy',p[1]);};
+    const setMarker=p=>{
+      marker.setAttribute('transform',`translate(${p.join(' ')})`);
+      const scale=Math.max(view[2]/(host.clientWidth||700),view[3]/(host.clientHeight||400));
+      vehicle.setAttribute('transform',`scale(${scale})`);
+    };
     if(!visible() || matchMedia('(prefers-reduced-motion: reduce)').matches) {setMarker(points.at(-1));return null;}
     setMarker(points[0]);
     return new Promise(resolve=>{
@@ -79,6 +90,27 @@ export function createRouteMap() {
         if(progress<1)frame=requestAnimationFrame(tick);else {frame=null;resolveAnimation=null;resolve();}
       };frame=requestAnimationFrame(tick);
     });
+  }
+  function clearPreview(restore=true) {
+    selectionLayer.replaceChildren();
+    if(previewState && restore) {
+      setView(previewState.view);
+      document.getElementById('route-caption').textContent=previewState.caption;
+    }
+    previewState=null;
+  }
+  function preview(name) {
+    const station=stationMap.get(name);
+    if(!station)return;
+    // 预览只改变地图视角，不改变当前位置、出牌状态或最后一段路线。
+    if(!previewState) previewState={view:[...view],caption:document.getElementById('route-caption').textContent};
+    cancel();selectionLayer.replaceChildren();
+    const [x,y]=station.point;
+    selectionLayer.append(svg('circle',{cx:x,cy:y,r:24,fill:'#fff2bf',stroke:'#c5790c','stroke-width':5,'stroke-dasharray':'7 4'}));
+    const label=svg('text',{x:x+30,y:y-28,class:'map-endpoint'});label.textContent=`已选 · ${name}`;selectionLayer.append(label);
+    const origin=stationMap.get(current);
+    if(visible())fit(origin?[origin.point,station.point]:[station.point]);
+    document.getElementById('route-caption').textContent=`已选 ${name} · 当前仍在 ${current}（确认出牌后移动）`;
   }
   const zoom=factor=>{const w=Math.max(400,Math.min(full[2]*1.4,view[2]*factor)),ratio=w/view[2];setView([view[0]+view[2]*(1-ratio)/2,view[1]+view[3]*(1-ratio)/2,w,view[3]*ratio]);};
   document.getElementById('map-zoom-in').onclick=()=>zoom(.7);
@@ -91,5 +123,5 @@ export function createRouteMap() {
   for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,()=>{drag=null;});
   canvas.addEventListener('wheel',e=>{if(!e.ctrlKey)return;e.preventDefault();zoom(e.deltaY>0?1.1:.9);},{passive:false});
   setView(full);
-  return {locate,animate,cancel};
+  return {locate,animate,cancel,preview,clearPreview};
 }

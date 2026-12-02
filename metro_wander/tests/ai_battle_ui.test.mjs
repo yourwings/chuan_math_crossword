@@ -22,6 +22,8 @@ function setup(map = null) {
     appendChild(child) { this.children.push(child); child.parentElement = this; return child; }
     prepend(child) { this.children.unshift(child); }
     replaceChildren() { this.children = []; }
+    showModal() { this.open = true; }
+    close() { this.open = false; }
     setAttribute() {}
     addEventListener(event, callback) { this.events[event] = callback; }
     click() { if (!this.disabled) this.events.click?.(); }
@@ -168,4 +170,57 @@ test('重开后旧路线动画完成不会调度旧 AI 或改变新局', async (
   const before=ui.run('JSON.stringify(game)');
   finish();await animation;await Promise.resolve();
   assert.equal(ui.run('JSON.stringify(game)'),before);assert.equal(ui.timers.size,0);
+});
+
+
+test('上一站完整展示线路，公交预览不改变位置', () => {
+  const previews=[];
+  const ui=setup({locate(){},preview(name){previews.push(name);},clearPreview(){}});
+  ui.run(`game.table = [{type:'station',name:'宣武门',lines:[2,4]}, {type:'station',name:'建国门',lines:[1,2]}];
+    game.hands.player = [{type:'bus',name:'公交车'}]; render();`);
+  assert.deepEqual(ui.nodes.get('previous-lines').children.map(tag=>tag.children[1].textContent), ['2号线','4号线']);
+  const before=ui.run('JSON.stringify(game)');
+  ui.nodes.get('player-card-0').click();
+  assert.deepEqual(previews,['宣武门']);
+  assert.equal(ui.run('JSON.stringify(game)'),before);
+});
+test('选站、换站和取消同步地图预览，预览不提前出牌', () => {
+  const previews=[];let cleared=0;
+  const ui=setup({locate(){},preview(name){previews.push(name);},clearPreview(){cleared++;}});
+  ui.run(`game.hands.player = ['甲站','乙站'].map(name=>({type:'station',name,lines:game.current.lines})); render();`);
+  const before=ui.run('JSON.stringify(game)');
+  ui.nodes.get('player-card-0').click();
+  ui.nodes.get('player-card-1').click();
+  assert.deepEqual(previews,['甲站','乙站']);
+  assert.equal(ui.run('JSON.stringify(game)'),before);
+  ui.nodes.get('cancel-selection-btn').click();
+  assert.equal(cleared,1);
+  assert.equal(ui.run('selected'),null);
+});
+test('AI 行动期间突出对手状态，完成后明确交还回合', () => {
+  const ui=setup();
+  ui.run(`game.hands.ai = [{type:'station',name:'不通站',lines:[999]}];`);
+  ui.nodes.get('draw-card-btn').click();
+  assert.ok(ui.nodes.get('turn-status').classes.has('ai-active'));
+  const [id,callback]=[...ui.timers][0];ui.timers.delete(id);callback();
+  assert.match(ui.nodes.get('last-action').textContent,/AI 摸了一张牌/);
+  assert.match(ui.nodes.get('game-message').textContent,/AI 已结束回合.*轮到你了/);
+  assert.ok(ui.nodes.get('turn-status').classes.has('turn-ready'));
+  assert.equal(ui.nodes.get('turn-status').classes.has('ai-active'),false);
+});
+test('胜利弹窗等待最后一次路线播放结束，查看棋局后不重复弹出', async () => {
+  let finish;
+  const animation=new Promise(resolve=>{finish=resolve;});
+  const ui=setup({locate(){},animate(){return animation;}});
+  ui.run(`game.hands.player = [{type:'station',name:'终点',lines:game.current.lines}]; render();`);
+  ui.nodes.get('player-card-0').click();ui.nodes.get('play-metro-btn').click();
+  const dialog=ui.nodes.get('game-result');
+  assert.equal(ui.run('game.winner'),'player');
+  assert.equal(dialog.hidden,true);assert.equal(dialog.open,false);
+  finish();await animation;await Promise.resolve();
+  assert.equal(dialog.hidden,false);assert.equal(dialog.open,true);
+  dialog.children.find(el=>el.textContent==='查看棋局').click();
+  ui.run('render()');
+  assert.equal(dialog.open,false);assert.equal(dialog.hidden,true);
+  assert.equal(ui.run('game.winner'),'player');
 });
