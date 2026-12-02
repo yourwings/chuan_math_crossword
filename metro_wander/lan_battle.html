@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f8f5eb">
+  <title>小川地铁漫游 · 局域网双人对战</title>
+  <link rel="stylesheet" href="ai_battle.css">
+  <link rel="stylesheet" href="lan_battle.css">
+</head>
+<body>
+  <main class="game-container">
+    <header class="page-header">
+      <a class="home-link" href="main.html" aria-label="返回游戏主页">⌂ <span>游戏大厅</span></a>
+      <h1>小川地铁漫游</h1>
+      <span class="turn-pill">双人直连</span>
+    </header>
+
+    <section class="connection-panel" aria-label="连接朋友">
+      <h2>和朋友一起漫游</h2>
+      <p>两台设备连接同一 Wi-Fi。房主发送邀请，朋友生成回连信息，房主导入后连接。</p>
+      <label for="player-name">你的昵称</label><input id="player-name" maxlength="16" placeholder="输入昵称" autocomplete="nickname">
+      <div class="connection-actions"><button id="create-room" class="action-button primary">创建房间 / 重新生成邀请</button><button id="show-join" class="action-button secondary">加入朋友</button></div>
+      <p id="connection-status" role="status" aria-live="polite">尚未连接 · 不需要注册</p>
+      <details id="pairing-panel">
+        <summary>连接信息与重新配对</summary>
+        <button id="reconnect-room" class="quiet-button" hidden>重新生成邀请（保留本局）</button>
+        <p id="pairing-help">先选择创建房间或加入朋友。</p>
+        <label for="signal-output">发给对方的信息</label><textarea id="signal-output" readonly rows="3" placeholder="生成后会显示在这里"></textarea>
+        <div class="connection-actions"><button id="copy-signal" class="quiet-button">复制连接信息</button><button id="save-signal" class="quiet-button">保存连接文件</button></div>
+        <label for="signal-input">粘贴对方的信息</label><textarea id="signal-input" rows="3" placeholder="粘贴完整邀请或回连信息"></textarea>
+        <label class="file-label">也可以导入连接文件 <input type="file" id="signal-file" accept=".json,application/json"></label>
+        <button id="apply-signal" class="action-button primary">使用对方信息</button>
+      </details>
+      <div id="ready-panel" hidden><p id="ready-status"></p><button id="ready-button" class="action-button primary">准备开始</button></div>
+      <details class="connection-tips"><summary>连接说明</summary><p>连接信息较长，不是短房间码。可复制发送，或保存文件后通过隔空投送等方式交换。页面不会请求摄像头、麦克风，也不使用公网中转。</p><p>请保持两端页面打开。短暂断线会暂停操作；无法恢复时，房主重新生成邀请并再次交换信息，可在房主页面未刷新的情况下继续本局。房主刷新或关闭页面后，本局结束。</p><p>若连接失败，请确认不是访客 Wi-Fi、路由器允许设备互访，且 VPN 或防火墙没有阻止局域网通信。</p></details>
+    </section>
+    <section id="battle-area" hidden>
+    <div class="battle-layout">
+    <div class="play-column">
+    <section class="trip-board" aria-label="我们的旅程">
+      <div class="board-top"><span class="trip-label">BEIJING / 地铁接龙</span><span id="current-turn" class="turn-pill"></span></div>
+      <div class="journey">
+        <div class="previous-stop"><span class="eyebrow">上一站</span><strong id="previous-name">暂无上一站</strong><div id="previous-lines" class="station-lines"></div><span class="small-note" id="previous-help">先坐一次地铁吧</span></div>
+        <div class="track" aria-hidden="true"><span>→</span></div>
+        <div class="current-stop"><span class="eyebrow">当前位置</span><h2 id="current-name"></h2><div id="current-lines" class="station-lines"></div></div>
+      </div>
+      <p id="position-info" class="sr-only"></p>
+      <div class="travelers"><span id="player-cards-count"></span><span id="opponent-cards-count"></span></div>
+    </section>
+    <section class="coach" id="turn-status" aria-label="回合状态">
+      
+      <div class="coach-copy"><strong id="game-message" role="status" aria-live="polite"></strong><p id="selection-help"></p><p id="last-action" class="last-action" aria-live="polite"></p></div>
+    </section>
+    <section class="hand-section" aria-label="你的车票">
+      <div class="section-heading"><h2>我的手牌</h2><span id="hand-hint">✓ 可出牌</span></div>
+      <div class="player-hand" id="player-hand"></div>
+    </section>
+    <div class="action-dock">
+      <div class="action-buttons" aria-label="乘车操作">
+        <button id="play-metro-btn" class="action-button primary" hidden>确认出牌</button>
+        <button id="end-turn-btn" class="action-button secondary" hidden>结束回合</button>
+        
+        <button id="draw-card-btn" class="action-button secondary">摸一张牌</button>
+        <button id="cancel-selection-btn" class="quiet-button" hidden>取消选择</button>
+      </div>
+    </div>
+    <dialog class="game-result" id="game-result" aria-label="对局结果" hidden></dialog>
+    </div>
+    <aside class="map-panel" aria-label="北京地铁线路图">
+      <div class="map-header"><div><span class="map-kicker">BEIJING METRO</span><h2>北京地铁线路图</h2></div><span class="map-live">对局路线</span></div>
+      <p id="route-caption" role="status" aria-live="polite">准备出发</p>
+      <div id="network-map"></div>
+      <div class="map-controls"><button id="map-zoom-in" aria-label="放大地图">＋</button><button id="map-zoom-out" aria-label="缩小地图">−</button><button id="map-overview">全线网</button><button id="map-locate">当前位置</button><button id="map-replay">重播路线</button></div>
+      <p class="map-note">实线：地铁线路 · 虚线：出租车 / 公交游戏移动示意<br>拖动地图平移，使用 ＋ / − 缩放。地铁移动沿线路显示。</p>
+      <details class="map-source"><summary>数据来源与范围</summary><p><a href="https://map.amap.com/subway/index.html" target="_blank" rel="noopener noreferrer">高德地图地铁线网</a> · 2026-12-02 数据快照。线路示意坐标，非地理比例；不含亦庄 T1，不代表实时运营信息。游戏站牌沿用项目现有规则。</p></details>
+    </aside>
+    </div>
+    <details class="grownup-panel">
+      <summary>规则与设置</summary>
+      <div class="grownup-content">
+        <p>目标：先出完手牌。每人先发 8 张，翻地铁站作为起点；起点功能牌放回牌底。</p>
+        <ul>
+          <li>地铁：与当前站同线路，可依次出 1–2 张，每张分别校验。</li>
+          <li>出租车：立即摸 1 张，再可出任意 1 张地铁牌；摸牌后才判胜。</li>
+          <li>公交：回到上一个位置，再可出 1 张同线路地铁牌。没有上一站时不可用。</li>
+          <li>摸牌：摸 1 张后结束回合。牌堆耗尽时保留最近两个位置，其余弃牌洗回。</li>
+        </ul>
+        <p>选择手牌后确认出牌；追加阶段可结束回合。没有合法追加牌时自动切换回合。</p>
+        <p id="deck-count"></p>
+      </div>
+    </details>
+    </section>
+  </main>
+  <script type="module" src="lan_battle.mjs"></script>
+</body>
+</html>
