@@ -2,8 +2,27 @@
   "name": "chuan-metro-signal",
   "main": "worker.mjs",
   "compatibility_date": "2026-12-01",
-  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "SignalRoom" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SignalRoom"] }],
-  "vars": { "ALLOWED_ORIGINS": "http://127.0.0.1:5174,http://localhost:5174" },
-  "observability": { "enabled": false }
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "ROOMS",
+        "class_name": "SignalRoom"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "SignalRoom"
+      ]
+    }
+  ],
+  "vars": {
+    "ALLOWED_ORIGINS": "http://127.0.0.1:5174,http://localhost:5174,https://xiaochuanmath.world"
+  },
+  "observability": {
+    "enabled": false
+  },
+  "workers_dev": true
 }
