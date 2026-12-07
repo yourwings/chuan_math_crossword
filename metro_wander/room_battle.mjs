@@ -1,0 +1,249 @@
+import { RoomMatch } from './room_match.mjs';
+import { RoomLink } from './room_link.mjs';
+import { newId } from './lan_peer.mjs';
+import { SIGNAL_URL } from './room_config.mjs';
+import { toCanvas } from './vendor/qrcode.mjs';
+import { metroData } from './metro_data.js';
+import { network } from './data/beijing-network.mjs';
+import { createRouteMap } from './route_map.mjs';
+
+const $ = id => document.getElementById(id);
+const map = createRouteMap();
+const colors = Object.fromEntries(network.lines.map(l => [l.id, l.color]));
+let link = null, host = false, match = null, state = null, selected = null;
+let online = false, pending = false, animating = false, pendingTimer = null, pendingId = null;
+let queue = Promise.resolve(), received = -1, resultRound = -1, room = null, locking = null;
+const opponent = () => state?.names[state.game?.turn] || '朋友';
+const active = () => online && !pending && !animating && state?.game && !state.game.finished && !state.game.paused && state.game.turn === state.self;
+function status(text, error = false) { $('connection-status').textContent = text; $('connection-status').classList.toggle('offline', error); }
+function syncRoster() {
+  if (!host || !match || !room) return;
+  match.roster(room.members.map(p => ({ ...p, online: link.online(p.id) })));
+  publish();
+}
+function publish(ackId, rejected = false, recipient) {
+  if (!match) return;
+  for (const p of match.members) {
+    const next = { ...match.snapshot(p.id), ack: p.id === recipient ? ackId : null, rejected: p.id === recipient && rejected };
+    if (p.id === link.self) receiveState(next); else link.send(p.id, next);
+  }
+}
+function handleMessage(id, m) {
+  if (!m || typeof m !== 'object') return;
+  if (host) {
+    if (m.type === 'hello') link.send(id, { ...match.snapshot(id), synced: true });
+    else if (m.type === 'command') { const ok = match.apply(id, m.command); publish(m.command?.id, !ok, id); }
+  } else if (id === link.identity.host && m.type === 'state' && m.self === link.self) receiveState(m);
+}
+function receiveState(next) {
+  if (!Number.isInteger(next.revision) || next.revision < received) return;
+  if (next.ack === pendingId || next.synced) { pending = false; clearTimeout(pendingTimer); pendingId = null; }
+  if (next.rejected) status('局面已更新，请重新选择操作。', true);
+  if (next.revision === received) { render(); return; }
+  const first = received < 0; received = next.revision; animating = true; render();
+  queue = queue.then(async () => {
+    const oldRound = state?.round, oldEvent = state?.event?.revision;
+    state = next; selected = null; map?.clearPreview();
+    if (!state.game?.finished) { $('game-result').close(); $('game-result').hidden = true; }
+    render();
+    if (state.game) {
+      if (first || oldRound !== state.round) map?.locate(state.game.current.name, true);
+      else if (state.event?.movement && oldEvent !== state.event.revision) await map?.animate(state.event.movement);
+    }
+    animating = next.revision !== received; render(); showResult();
+  }).catch(() => { animating = false; render(); status('局面已同步，本次路线动画未能播放'); });
+}
+function command(kind, cardId) {
+  if (!online || pending || !state || (!['ready','start'].includes(kind) && !active())) return;
+  const cmd = { id: newId(), revision: state.revision, kind, cardId };
+  pending = true; pendingId = cmd.id; render();
+  pendingTimer = setTimeout(() => {
+    pending = false; pendingId = null;
+    if (!host) link.send(link.identity.host, { type: 'hello' });
+    status('正在重新同步局面，请确认所有玩家仍在页面中。', true); render();
+  }, 6000);
+  if (host) { const ok = match.apply(link.self, cmd); publish(cmd.id, !ok, link.self); }
+  else if (!link.send(link.identity.host, { type: 'command', command: cmd })) { pending = false; online = false; render(); }
+}
+function renderLobby() {
+  $('room-entry').hidden = !!link?.identity;
+  $('room-lobby').hidden = !link?.identity;
+  if (!link?.identity) return;
+  $('invite-code').textContent = link.identity.code;
+  const members = state?.members || room?.members || [];
+  $('room-size').textContent = `${members.length} / 5 人`;
+  $('members').replaceChildren();
+  for (const p of members) {
+    const item = document.createElement('span'); item.className = 'member';
+    const rank = state?.game?.rankings.indexOf(p.id) ?? -1;
+    const label = document.createElement('span');
+    label.textContent = `${p.name}${p.id === link.self ? '（你）' : ''}${p.id === link.identity.host ? ' · 房主' : ''} · ${rank >= 0 ? `第${rank+1}名` : !p.online ? '连接中' : state?.game && !state.game.finished ? `${state.game.counts[p.id]}张${state.game.turn === p.id ? ' · 行动中' : ''}` : state?.ready[p.id] ? '已准备' : '待准备'}`;
+    item.classList.toggle('member-turn', !!state?.game && !state.game.finished && state.game.turn === p.id);
+    item.append(label);
+    if (host && !room?.locked && p.id !== link.self) { const remove = document.createElement('button'); remove.textContent = '移除'; remove.className = 'quiet-button'; remove.onclick = () => link.signal({ type: 'remove', id: p.id }); item.append(remove); }
+    $('members').append(item);
+  }
+  const playing = !!state?.game && !state.game.finished;
+  document.querySelector('.connection-panel').classList.toggle('playing', playing);
+  $('ready-panel').hidden = playing;
+  const mine = state?.ready[state.self];
+  $('ready-button').disabled = !online || !state || !!mine || pending || animating;
+  $('ready-button').textContent = mine ? '已准备' : state?.game?.finished ? '准备下一局' : '准备开始';
+  $('ready-status').textContent = members.length < 2 ? '邀请至少一位朋友加入' : state?.canStart ? '全员已准备，等待房主开始' : '每人 8 张手牌 · 全员准备后由房主开局';
+  $('start-button').hidden = !host;
+  $('start-button').disabled = !state?.canStart || pending || animating || !!locking;
+  $('start-button').textContent = locking ? '正在开局…' : '开始游戏';
+}
+function lineName(id) {
+  return typeof id === 'number' ? `${id}号线` : ({sdjc:'首都机场线',dxjc:'大兴机场线',cp:'昌平线',yz:'亦庄线',fs:'房山线',xj:'西郊线',yf:'燕房线',S1:'S1线'})[id] || id;
+}
+function lines(container, values = []) {
+  container.replaceChildren();
+  for (const id of values) {
+    const tag = document.createElement('span'); tag.className = 'line-tag';
+    const dot = document.createElement('span'); dot.className = 'line-dot'; dot.style.backgroundColor = colors[id] || '#777';
+    const label = document.createElement('span'); label.textContent = lineName(id);
+    tag.append(dot, label); container.append(tag);
+  }
+}
+function actionText() {
+  const e = state.event;
+  if (!e || e.kind === 'start') return '全员已准备，按出完手牌的顺序排名。';
+  const who = e.actor === state.self ? '你' : state.names[e.actor];
+  if (e.movement) return `${{metro:'🚇',taxi:'🚕',bus:'🚌'}[e.movement.mode]} ${who}：${e.movement.from} → ${e.movement.to}`;
+  if (e.kind === 'play') return `${who}使用${e.card.name}${e.card.type === 'taxi' ? '，并摸了一张牌' : ''}。`;
+  return `${who}${e.kind === 'draw' ? '摸了一张牌' : '结束回合'}。`;
+}
+function render() {
+  renderLobby();
+  $('battle-area').hidden = !state?.game;
+  if (!state?.game) return;
+  const g = state.game, canAct = active();
+  $('current-name').textContent = g.current.name; lines($('current-lines'), g.current.lines);
+  $('previous-name').textContent = g.previous?.name || '暂无上一站'; lines($('previous-lines'), g.previous?.lines);
+  $('previous-help').textContent = g.previous ? '公交可返回此站' : '起点暂不可使用公交';
+  $('player-cards-count').textContent = `我的手牌 · ${g.hand.length} 张`;
+  $('opponent-cards-count').textContent = state.members.filter(p=>p.id!==state.self).map(p=>`${p.name} ${g.counts[p.id]}张`).join(' · ');
+  $('deck-count').textContent = `牌堆剩余：${g.deckCount} 张`;
+  $('current-turn').textContent = g.finished ? '游戏结束' : g.turn === state.self ? '你的回合' : `${opponent()}的回合`;
+  $('game-message').textContent = !online || g.paused ? '连接中断 · 暂停对局' : pending ? '正在确认操作…' : animating ? '路线演示中…' :
+    g.finished ? `比赛结束 · 你获得第 ${g.rankings.indexOf(state.self)+1} 名` : g.rankings.includes(state.self) ? `你获得第 ${g.rankings.indexOf(state.self)+1} 名 · 继续观战` : selected ? `已选择 ${selected.name}` :
+    !canAct ? `等待${opponent()}行动` : ({start:'轮到你了', 'metro-second':'可再出一张地铁牌', 'taxi-station':'出租车：选择任意站牌', 'bus-station':'已返回上一站，可再乘一次地铁'})[g.phase];
+  $('selection-help').textContent = !online || g.paused ? '等待断线玩家回到页面，重连后继续。' : g.finished ? '全员准备后，房主可开始下一局。' : canAct ? (g.phase === 'start' ? '选择可出的牌，或摸一张牌结束回合。' : '选择地铁站牌，或结束回合。') : '请稍候。';
+  $('last-action').textContent = actionText();
+  $('turn-status').classList.toggle('turn-ready', canAct);
+  $('turn-status').classList.toggle('ai-active', online && !g.finished && g.turn !== state.self);
+  $('hand-hint').textContent = canAct ? '✓ 可出牌' : '等待中';
+  $('player-hand').replaceChildren();
+  for (const card of g.hand) {
+    const legal = g.legal.includes(card.id), chosen = selected?.id === card.id;
+    const button = document.createElement('button'); button.type = 'button';
+    button.className = `card ${card.type} ${legal && canAct ? 'playable' : 'unplayable'}${chosen ? ' selected' : ''}`;
+    button.disabled = !canAct; button.setAttribute('aria-pressed', String(chosen));
+    button.setAttribute('aria-label', `${card.name}，${legal ? '可出牌' : '暂不可出'}`);
+    for (const [cls, text] of [['card-status',chosen?'✓ 已选择':legal&&canAct?'✓ 可出牌':'暂不可出'],['card-icon',{station:'🚇',taxi:'🚕',bus:'🚌'}[card.type]],['station-name',card.name]]) {
+      const span=document.createElement('span');span.className=cls;span.textContent=text;button.append(span);
+    }
+    const detail=document.createElement('span');
+    if (card.lines) { detail.className='station-lines'; lines(detail,card.lines); }
+    else { detail.className='card-hint';detail.textContent=card.type==='taxi'?'摸一张 · 任意站':'返回上一站'; }
+    button.append(detail);
+    button.onclick=()=>{
+      if (!active()) return;
+      if (card.type==='station') map?.preview(card.name);
+      if (!legal) { $('game-message').textContent='已在地图定位此站，当前不能出这张牌'; return; }
+      selected=chosen?null:card;
+      if (selected?.type==='station') map?.preview(selected.name);
+      else if(selected?.type==='bus') map?.preview(g.previous.name);
+      else map?.clearPreview();
+      render();
+    };
+    $('player-hand').append(button);
+  }
+  $('play-metro-btn').hidden=!selected; $('play-metro-btn').disabled=!canAct;
+  $('play-metro-btn').textContent=selected?.type==='taxi'?'使用出租车':selected?.type==='bus'?'使用公交车':'确认出牌';
+  $('draw-card-btn').hidden=g.phase!=='start'||!!selected||!!g.finished; $('draw-card-btn').disabled=!canAct;
+  $('end-turn-btn').hidden=g.phase==='start'||!!g.finished; $('end-turn-btn').disabled=!canAct;
+  $('cancel-selection-btn').hidden=!selected; $('cancel-selection-btn').disabled=!canAct;
+}
+function showResult() {
+  if (!state?.game?.finished || animating || resultRound===state.round) return;
+  resultRound=state.round;
+  const dialog=$('game-result');dialog.replaceChildren();dialog.hidden=false;
+  const heading=document.createElement('h2');heading.textContent=`比赛结束 · 你获得第 ${state.game.rankings.indexOf(state.self)+1} 名`;
+  const text=document.createElement('p');text.textContent=state.game.rankings.map((id,i)=>`第 ${i+1} 名：${state.names[id]}`).join('　/　');
+  const close=document.createElement('button');close.className='action-button primary';close.textContent='查看棋局';close.onclick=()=>{dialog.close();dialog.hidden=true;};
+  dialog.append(heading,text,close);dialog.showModal();
+}
+$('game-result').addEventListener('cancel',()=>{$('game-result').hidden=true;});
+
+const local = ['localhost','127.0.0.1'].includes(location.hostname);
+$('service-url').value = SIGNAL_URL || (local ? 'http://127.0.0.1:8787' : '');
+$('service-settings').open = !SIGNAL_URL && !local;
+const inviteCode = new URLSearchParams(location.hash.slice(1)).get('room');
+if (/^\d{6}$/.test(inviteCode || '')) $('room-code').value = inviteCode;
+async function enter(join) {
+  if (link?.identity) return;
+  const code = $('room-code').value.trim();
+  if (join && !/^\d{6}$/.test(code)) { status('请输入朋友分享的 6 位房间码。', true); return; }
+  if (!$('service-url').value.trim()) { $('service-settings').open = true; status('连接服务尚未配置，请维护者先部署服务并设置地址。', true); return; }
+  $('create-room').disabled = $('join-room').disabled = true;
+  status('正在进入房间…');
+  try {
+    link = new RoomLink($('service-url').value.trim(), {
+      identity(identity) {
+        host = identity.id === identity.host; online = host;
+        if (host) match = new RoomMatch(metroData.stations, identity.id);
+        const url = new URL(location.href); url.hash = new URLSearchParams({ room: identity.code }).toString();
+        $('invite-url').value = url.href;
+        toCanvas($('invite-qr'), url.href, { width: 180, margin: 2, errorCorrectionLevel: 'M' }).catch(() => status('二维码生成失败，可使用房间码加入。', true));
+        $('invite-panel').open = host; render();
+      },
+      roster(value) { room = value; if (host) syncRoster(); else render(); },
+      peer(id, connected) {
+        if (host) syncRoster();
+        else { online = connected; if (connected) link.send(id, { type: 'hello' }); render(); }
+        status(connected ? '已直连 · 请保持所有玩家页面打开' : '朋友连接中断，正在重连…', !connected);
+      },
+      message: handleMessage, status,
+      locked(requestId) {
+        if (requestId !== locking) return;
+        locking = null; clearTimeout(lockTimer);
+        // 锁房前可能刚好有新玩家加入，用裁判的最新成员名单再校验。
+        if (match.canStart) { const cmd = { id: newId(), revision: match.revision, kind: 'start' }; match.apply(link.self, cmd); publish(); $('invite-panel').open = false; }
+        else status('房间已锁定，请等待所有已加入的朋友连接并准备。');
+        render();
+      },
+      closed(message) { online = false; pending = false; clearTimeout(pendingTimer); status(message, true); render(); }
+    });
+    await link.open($('player-name').value.trim().slice(0,16) || (join ? '朋友' : '房主'), join ? code : undefined);
+  } catch (e) { link?.stop(); link = null; status(e.message || '连接失败，请检查服务地址和网络。', true); render(); }
+  finally { $('create-room').disabled = $('join-room').disabled = false; }
+}
+let lockTimer;
+$('create-room').onclick = () => enter(false);
+$('join-room').onclick = () => enter(true);
+$('ready-button').onclick = () => command('ready');
+$('start-button').onclick = () => {
+  if (!host || !match?.canStart || locking) return;
+  locking = newId();
+  if (!link.signal({ type: 'lock', requestId: locking })) { locking = null; status('房间服务正在重连，请稍后开始。', true); return; }
+  lockTimer = setTimeout(() => { locking = null; status('开局确认超时，请重试。', true); render(); }, 8000); render();
+};
+$('retry-link').onclick = () => {
+  if (link?.stopped) { status('房间已关闭，请刷新后重新创建或加入。', true); return; }
+  for (const [id, entry] of link.peers) if (!entry.online) link.drop(id);
+  link.tick(); if (!host) link.send(link.identity.host, { type: 'hello' });
+  status('正在重新连接；请让所有玩家回到游戏页面。');
+};
+$('copy-invite').onclick = async () => {
+  try { await navigator.clipboard.writeText($('invite-url').value); status('邀请链接已复制'); }
+  catch { $('invite-url').focus(); $('invite-url').select(); status('请长按选中的链接复制，或直接分享房间码。'); }
+};
+$('play-metro-btn').onclick = () => { if (selected) command('play', selected.id); };
+$('draw-card-btn').onclick = () => command('draw');
+$('end-turn-btn').onclick = () => command('end');
+$('cancel-selection-btn').onclick = () => { selected = null; map?.clearPreview(); render(); };
+document.addEventListener('visibilitychange', () => { if (!document.hidden && link && !link.stopped) { link.tick(); if (!host) link.send(link.identity.host, { type: 'hello' }); } });
+window.addEventListener('beforeunload', e => { if (state?.game && !state.game.finished) { e.preventDefault(); e.returnValue = ''; } });
+render();

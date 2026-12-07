@@ -8,7 +8,15 @@
     "dev:metro": "npm run dev -- --open /metro_wander/ai_battle.html",
     "test": "echo \"Error: no test specified\" && exit 1",
     "test:metro": "node --test metro_wander/tests/*.test.mjs",
-    "dev:lan": "vite --host 0.0.0.0 --port 5174 --strictPort --open /metro_wander/lan_battle.html"
+    "dev:lan": "vite --host 0.0.0.0 --port 5174 --strictPort --open /metro_wander/lan_battle.html",
+    "dev:room": "vite --config scripts/vite-room.config.mjs --host 127.0.0.1 --port 5174 --strictPort --open /metro_wander/room_battle.html",
+    "dev:signal": "wrangler dev --local --config services/metro-signal/wrangler.jsonc --port 8787 --ip 127.0.0.1",
+    "deploy:signal": "wrangler deploy --config services/metro-signal/wrangler.jsonc",
+    "test:signal": "node services/metro-signal/smoke-test.mjs",
+    "build:room-vendor": "node scripts/build-room-vendor.mjs",
+    "setup:online": "node scripts/setup-online.mjs",
+    "test:guess": "node --test number_guess/tests/*.test.mjs",
+    "dev:guess": "vite --config scripts/vite-guess.config.mjs --host 127.0.0.1 --port 5175 --strictPort --open /number_guess/index.html"
   },
   "repository": {
     "type": "git",
@@ -22,7 +30,9 @@
   },
   "homepage": "https://github.com/yourwings/chuan_math_crossword#readme",
   "devDependencies": {
-    "vite": "^6.3.4"
+    "qrcode": "^1.5.4",
+    "vite": "^6.3.4",
+    "wrangler": "^4.170.0"
   },
   "dependencies": {
     "ws": "^8.18.2"

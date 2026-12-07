@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f8f5eb">
+  <title>小川地铁漫游 · 朋友对战 · 2–5 人</title>
+  <link rel="stylesheet" href="ai_battle.css">
+  <link rel="stylesheet" href="lan_battle.css">
+  <link rel="stylesheet" href="room_battle.css">
+</head>
+<body>
+  <main class="game-container">
+    <header class="page-header">
+      <a class="home-link" href="main.html" aria-label="返回游戏主页">⌂ <span>游戏大厅</span></a>
+      <h1>小川地铁漫游</h1>
+      <span class="turn-pill">2–5 人对战</span>
+    </header>
+
+    <section class="connection-panel" aria-label="朋友房间">
+      <div id="room-entry">
+        <h2>和朋友一起漫游</h2><p>2–5 人 · 同一 Wi-Fi · 输入房间码或扫描房主二维码加入</p>
+        <div class="entry-fields"><label>你的昵称<input id="player-name" maxlength="16" placeholder="输入昵称" autocomplete="nickname"></label>
+        <label>朋友的房间码<input id="room-code" maxlength="6" inputmode="numeric" pattern="[0-9]{6}" placeholder="6 位数字" autocomplete="off"></label></div>
+        <div class="connection-actions"><button id="create-room" class="action-button primary">创建房间</button><button id="join-room" class="action-button secondary">加入房间</button></div>
+        <details id="service-settings"><summary>连接服务设置</summary><label>服务地址<input id="service-url" type="url" placeholder="https://chuan-metro-signal.你的子域.workers.dev"></label><p>由网页维护者部署一次后配置。普通玩家无需填写；本机测试可使用 http://127.0.0.1:8787。</p></details>
+      </div>
+      <p id="connection-status" role="status" aria-live="polite">无需注册 · 请保持所有设备的游戏页面打开</p>
+      <div id="room-lobby" hidden>
+        <div class="room-heading"><strong>房间 <span id="invite-code"></span></strong><span id="room-size"></span><button id="retry-link" class="quiet-button">重新连接</button></div>
+        <div id="members" class="members" aria-label="房间成员" aria-live="polite"></div>
+        <details id="invite-panel"><summary>邀请朋友 · 扫码或分享链接</summary><div class="invite-content"><canvas id="invite-qr" aria-label="扫码加入此房间"></canvas><div><p>朋友用手机相机扫码，输入昵称即可加入。</p><input id="invite-url" readonly aria-label="邀请链接"><button id="copy-invite" class="quiet-button">复制邀请链接</button></div></div></details>
+        <div id="ready-panel"><p id="ready-status"></p><button id="ready-button" class="action-button primary">准备开始</button><button id="start-button" class="action-button secondary" hidden>开始游戏</button></div>
+      </div>
+      <details class="connection-tips"><summary>连接说明</summary><p>房间码服务需要联网；游戏数据在同一 Wi-Fi 的设备间直接传递。不要使用阻止设备互访的访客网络。连接后不需要复制连接信息。</p><p>房主请保持页面打开，刷新或关闭会丢失对局。朋友短暂断线会自动重连，也可在原浏览器标签页刷新后重新加入原房间。未完成排名的玩家断线时暂停对局，不会自动判负。房间 12 小时后到期。</p><p>二维码不含身份凭据。知道房间码的人可在开局前加入，请只分享给朋友。<a href="lan_battle.html">无连接服务时使用手动双人直连</a></p></details>
+    </section>
+    <section id="battle-area" hidden>
+    <div class="battle-layout">
+    <div class="play-column">
+    <section class="trip-board" aria-label="我们的旅程">
+      <div class="board-top"><span class="trip-label">BEIJING / 地铁接龙</span><span id="current-turn" class="turn-pill"></span></div>
+      <div class="journey">
+        <div class="previous-stop"><span class="eyebrow">上一站</span><strong id="previous-name">暂无上一站</strong><div id="previous-lines" class="station-lines"></div><span class="small-note" id="previous-help">先坐一次地铁吧</span></div>
+        <div class="track" aria-hidden="true"><span>→</span></div>
+        <div class="current-stop"><span class="eyebrow">当前位置</span><h2 id="current-name"></h2><div id="current-lines" class="station-lines"></div></div>
+      </div>
+      <p id="position-info" class="sr-only"></p>
+      <div class="travelers"><span id="player-cards-count"></span><span id="opponent-cards-count"></span></div>
+    </section>
+    <section class="coach" id="turn-status" aria-label="回合状态">
+      
+      <div class="coach-copy"><strong id="game-message" role="status" aria-live="polite"></strong><p id="selection-help"></p><p id="last-action" class="last-action" aria-live="polite"></p></div>
+    </section>
+    <section class="hand-section" aria-label="你的车票">
+      <div class="section-heading"><h2>我的手牌</h2><span id="hand-hint">✓ 可出牌</span></div>
+      <div class="player-hand" id="player-hand"></div>
+    </section>
+    <div class="action-dock">
+      <div class="action-buttons" aria-label="乘车操作">
+        <button id="play-metro-btn" class="action-button primary" hidden>确认出牌</button>
+        <button id="end-turn-btn" class="action-button secondary" hidden>结束回合</button>
+        
+        <button id="draw-card-btn" class="action-button secondary">摸一张牌</button>
+        <button id="cancel-selection-btn" class="quiet-button" hidden>取消选择</button>
+      </div>
+    </div>
+    <dialog class="game-result" id="game-result" aria-label="对局结果" hidden></dialog>
+    </div>
+    <aside class="map-panel" aria-label="北京地铁线路图">
+      <div class="map-header"><div><span class="map-kicker">BEIJING METRO</span><h2>北京地铁线路图</h2></div><span class="map-live">对局路线</span></div>
+      <p id="route-caption" role="status" aria-live="polite">准备出发</p>
+      <div id="network-map"></div>
+      <div class="map-controls"><button id="map-zoom-in" aria-label="放大地图">＋</button><button id="map-zoom-out" aria-label="缩小地图">−</button><button id="map-overview">全线网</button><button id="map-locate">当前位置</button><button id="map-replay">重播路线</button></div>
+      <p class="map-note">实线：地铁线路 · 虚线：出租车 / 公交游戏移动示意<br>拖动地图平移，使用 ＋ / − 缩放。地铁移动沿线路显示。</p>
+      <details class="map-source"><summary>数据来源与范围</summary><p><a href="https://map.amap.com/subway/index.html" target="_blank" rel="noopener noreferrer">高德地图地铁线网</a> · 2026-12-02 数据快照。线路示意坐标，非地理比例；不含亦庄 T1，不代表实时运营信息。游戏站牌沿用项目现有规则。</p></details>
+    </aside>
+    </div>
+    <details class="grownup-panel">
+      <summary>规则与设置</summary>
+      <div class="grownup-content">
+        <p>目标：先出完手牌。多人局按出完手牌的顺序排名，最后一位自动列为末名，已完成者可观战。每人先发 8 张，翻地铁站作为起点；起点功能牌放回牌底。</p>
+        <ul>
+          <li>地铁：与当前站同线路，可依次出 1–2 张，每张分别校验。</li>
+          <li>出租车：立即摸 1 张，再可出任意 1 张地铁牌；摸牌后才判胜。</li>
+          <li>公交：回到上一个位置，再可出 1 张同线路地铁牌。没有上一站时不可用。</li>
+          <li>摸牌：摸 1 张后结束回合。牌堆耗尽时保留最近两个位置，其余弃牌洗回。</li>
+        </ul>
+        <p>选择手牌后确认出牌；追加阶段可结束回合。没有合法追加牌时自动切换回合。</p>
+        <p id="deck-count"></p>
+      </div>
+    </details>
+    </section>
+  </main>
+  <script type="module" src="room_battle.mjs"></script>
+</body>
+</html>

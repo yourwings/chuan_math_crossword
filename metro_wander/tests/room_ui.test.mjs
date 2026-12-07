@@ -1,0 +1,90 @@
+// 执行真实页面控制器与裁判；只替换 DOM、浏览器连接和动画时钟。
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { readFileSync } from 'node:fs';
+import { RoomMatch } from '../room_match.mjs';
+import { metroData } from '../metro_data.js';
+import { network } from '../data/beijing-network.mjs';
+const source=readFileSync(new URL('../room_battle.mjs',import.meta.url),'utf8').replace(/^import .*;\n/gm,'');
+const html=readFileSync(new URL('../room_battle.html',import.meta.url),'utf8');
+const flush=async()=>{for(let i=0;i<80;i++)await Promise.resolve();};
+function setup() {
+  let seq=0;const links=[];const newId=()=>String(++seq).padStart(32,'0');let locked=false;
+  function roster(){const value={type:'room',host:'p0',code:'123456',locked,members:links.map((l,i)=>({id:`p${i}`,name:l.name,online:l.connected}))};for(const l of links)if(l.connected){l.room=value;l.hooks.roster(value);}}
+  class Link {
+    constructor(url,hooks){this.url=url;this.hooks=hooks;this.peers=new Map();this.stopped=false;}
+    get self(){return this.identity.id;}
+    get host(){return this.self==='p0';}
+    async open(name,code){this.name=name;this.connected=true;this.identity={id:`p${links.length}`,host:'p0',code:'123456'};links.push(this);this.hooks.identity(this.identity);roster();for(const l of links)if(l!==this&&(!l.host!==!this.host)){this.hooks.peer(l.self,true);l.hooks.peer(this.self,true);} }
+    online(id){return links.some(l=>l.self===id&&l.connected);}
+    send(id,value){if(!this.connected)return false;const remote=links.find(l=>l.self===id&&l.connected);if(!remote)return false;if(this.dropState&&value.type==='state'){this.dropState=false;return true;}const copy=structuredClone(value);queueMicrotask(()=>remote.hooks.message(this.self,copy));return true;}
+    signal(m){if(m.type==='lock'){locked=true;roster();queueMicrotask(()=>this.hooks.locked(m.requestId));}return true;}
+    tick(){} stop(){this.stopped=true;this.connected=false;}
+    offline(){this.connected=false;links[0].hooks.peer(this.self,false);this.hooks.peer('p0',false);roster();}
+    restore(){this.connected=true;roster();links[0].hooks.peer(this.self,true);this.hooks.peer('p0',true);}
+  }
+  function page(){
+    class Element {
+      constructor(){this.children=[];this.value='';this.hidden=false;this.disabled=false;this.open=false;this.style={};this.events={};this.classes=new Set();this.classList={add:c=>this.classes.add(c),toggle:(c,on)=>on?this.classes.add(c):this.classes.delete(c)};}
+      append(...els){this.children.push(...els);}replaceChildren(...els){this.children=[...els];}setAttribute(k,v){this[k]=v;}addEventListener(k,fn){this.events[k]=fn;}
+      click(){if(!this.disabled&&!this.hidden)return this.onclick?.();}focus(){}select(){}showModal(){this.open=true;}close(){this.open=false;}
+    }
+    const nodes=new Map([...html.matchAll(/id="([^"]+)"/g)].map(([,id])=>[id,new Element()]));
+    const timeouts=new Map();let timer=0;const panel=new Element();
+    const map={moves:[],previews:[],animate(m){this.moves.push(m);return this.wait||null;},locate(){},clearPreview(){},preview(n){this.previews.push(n);},hold(){this.wait=new Promise(r=>this.finish=r);}};
+    const context=vm.createContext({RoomMatch,RoomLink:Link,newId,metroData,network,SIGNAL_URL:'https://example.workers.dev',toCanvas:()=>Promise.resolve(),createRouteMap:()=>map,URL,URLSearchParams,
+      location:{hostname:'example.github.io',href:'https://example.github.io/project/metro_wander/room_battle.html',hash:''},
+      document:{getElementById:id=>nodes.get(id),createElement:()=>new Element(),querySelector:()=>panel,addEventListener(){}},window:{addEventListener(){}},navigator:{},
+      setTimeout:fn=>{timeouts.set(++timer,fn);return timer;},clearTimeout:id=>timeouts.delete(id),console});
+    vm.runInContext(source,context);
+    return{nodes,map,timeouts,run:c=>vm.runInContext(c,context),click:id=>nodes.get(id).click()};
+  }
+  const pages=[];
+  async function connect(n=5){for(let i=0;i<n;i++){const p=page();pages.push(p);p.nodes.get('player-name').value=`朋友${i}`;p.nodes.get('room-code').value='123456';await p.click(i?'join-room':'create-room');await flush();}}
+  async function start(n=5){await connect(n);for(const p of pages){p.click('ready-button');await flush();}pages[0].click('start-button');await flush();}
+  return{pages,links,connect,start};
+}
+test('五页面房间码加入、全员准备、房主开局，手牌与回合一致',async()=>{
+  const s=setup();await s.start();
+  for(const p of s.pages){assert.equal(p.nodes.get('player-hand').children.length,8);assert.equal(p.nodes.get('members').children.length,5);assert.equal(p.run('state.game.finished'),false);}
+  assert.match(s.pages[0].nodes.get('invite-url').value,/\/project\/metro_wander\/room_battle.html#room=123456$/);
+  assert.equal(s.pages[0].run('match.game.players.length'),5);
+  for(let i=0;i<5;i++){assert.equal(s.pages[i].nodes.get('draw-card-btn').disabled,false);s.pages[i].click('draw-card-btn');await flush();}
+  for(const p of s.pages){assert.equal(p.nodes.get('player-hand').children.length,9);assert.equal(p.run('state.game.turn'),'p0');}
+});
+test('断线暂停全部未完成玩家，重连不重新发牌；丢失回应可同步恢复',async()=>{
+  const s=setup();await s.start(3);const saved=s.pages[0].run('JSON.stringify(match.game)');
+  s.links[1].offline();await flush();assert.equal(s.pages[0].nodes.get('draw-card-btn').disabled,true);
+  s.links[1].restore();await flush();assert.equal(s.pages[0].run('JSON.stringify(match.game)'),saved);
+  s.pages[0].click('draw-card-btn');await flush();
+  // 丢弃发给操作玩家的快照，再主动 hello 同步，不重发摸牌命令。
+  const original=s.links[0].send.bind(s.links[0]);let dropped=false;
+  s.links[0].send=(id,value)=>{if(id==='p1'&&value.type==='state'&&!dropped){dropped=true;return true;}return original(id,value);};
+  s.pages[1].click('draw-card-btn');await flush();assert.equal(s.pages[1].run('pending'),true);
+  for(const cb of [...s.pages[1].timeouts.values()])cb();await flush();
+  assert.equal(s.pages[1].run('pending'),false);assert.equal(s.pages[1].nodes.get('player-hand').children.length,9);
+});
+test('选牌预览地图、动画中不可操作；前三名完成后其余继续，最终显示全部排名',async()=>{
+  const s=setup();await s.start();const [host]=s.pages;
+  for(let i=0;i<4;i++){
+    host.run(`match.game.hands.p${i}=[{id:${999+i},name:'终点${i}',type:'station',lines:match.game.current.lines}];match.revision++;publish();`);await flush();
+    const p=s.pages[i];p.nodes.get('player-hand').children[0].click();assert.equal(p.map.previews.at(-1),`终点${i}`);
+    for(const page of s.pages)page.map.hold();
+    p.click('play-metro-btn');await flush();assert.equal(p.run('animating'),true);assert.equal(p.nodes.get('game-result').open,false);
+    for(const page of s.pages){page.map.finish();page.map.wait=null;}await flush();
+    if(i<3){assert.equal(host.run('state.game.finished'),false);assert.equal(p.nodes.get('game-result').open,false);assert.match(p.nodes.get('game-message').textContent,/继续观战/);}
+  }
+  for(const p of s.pages){assert.equal(p.nodes.get('game-result').open,true);assert.equal(p.run('state.game.rankings.length'),5);p.nodes.get('game-result').children.at(-1).click();p.click('ready-button');await flush();}
+  host.click('start-button');await flush();assert.equal(host.run('state.round'),2);assert.equal(s.pages[1].nodes.get('draw-card-btn').disabled,false);
+});
+test('完整五页面对战到结算，手牌、位置、版本与排名一致',async()=>{
+  const s=setup();await s.start();let actions=0;
+  while(!s.pages[0].run('state.game.finished')&&actions++<5000){
+    const id=s.pages[0].run('state.game.turn');const p=s.pages[Number(id.slice(1))];
+    const card=p.nodes.get('player-hand').children.find(c=>c.className.includes('playable')&&!c.className.includes('unplayable'));
+    if(card){card.click();p.click('play-metro-btn');}else p.click(p.nodes.get('end-turn-btn').hidden?'draw-card-btn':'end-turn-btn');await flush();
+    for(const page of s.pages){assert.equal(page.run('state.revision'),s.pages[0].run('state.revision'));assert.equal(page.run('state.game.current.name'),s.pages[0].run('state.game.current.name'));}
+  }
+  assert.ok(s.pages[0].run('state.game.finished'));for(const p of s.pages)assert.ok(p.nodes.get('game-result').open);
+});

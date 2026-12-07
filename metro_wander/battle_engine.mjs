@@ -1,4 +1,4 @@
-// AI 对战规则：唯一实体牌堆；玩家和 AI 共用同一套行动校验。
+// 共用对战规则：唯一实体牌堆，支持 2–5 个座位；默认仍为玩家与 AI 的双人局。
 export const CARD_TYPE = { STATION: 'station', TAXI: 'taxi', BUS: 'bus' };
 export const connected = (a, b) => !!a && !!b && a.lines.some(line => b.lines.includes(line));
 export function shuffle(cards, random = Math.random) {
@@ -19,23 +19,29 @@ export function createDeck(stations) {
   return cards.map((card, id) => ({ ...card, id }));
 }
 export class BattleGame {
-  constructor(cards, { random = Math.random, shuffled = false } = {}) {
+  constructor(cards, { random = Math.random, shuffled = false, players = ['player', 'ai'], continueRanking = players.length > 2 } = {}) {
+    if (!Array.isArray(players) || players.length < 2 || players.length > 5 || new Set(players).size !== players.length || players.some(id => typeof id !== 'string' || !id)) throw new Error('需要 2–5 个不同的玩家座位');
+    if (cards.length < players.length * 8 + 1) throw new Error('牌组不足以发放初始手牌');
+    this.players = [...players];
+    this.continueRanking = continueRanking;
+    this.rankings = [];
     this.random = random;
     this.deck = shuffled ? [...cards] : shuffle(cards, random);
-    this.hands = { player: this.deck.splice(0, 8), ai: this.deck.splice(0, 8) };
+    this.hands = Object.fromEntries(this.players.map(id => [id, this.deck.splice(0, 8)]));
     if (!this.deck.some(c => c.type === 'station')) throw new Error('发牌后缺少起始地铁站');
     while (this.deck[0].type !== 'station') this.deck.push(this.deck.shift());
     this.table = [this.deck.shift()];
-    this.turn = 'player';
+    this.turn = this.players[0];
     this.phase = 'start'; // start / metro-second / taxi-station / bus-station
     this.winner = null;
     this.stats = { totalCards: 0, metroStations: 0, taxiRides: 0, busRides: 0 };
   }
+  get finished() { return this.continueRanking ? this.rankings.length === this.players.length : !!this.winner; }
   get stations() { return this.table.filter(c => c.type === 'station'); }
   get current() { return this.stations.at(-1); }
   get previous() { return this.stations.at(-2); }
   canPlay(actor, card) {
-    if (this.winner || actor !== this.turn || !this.hands[actor].includes(card)) return false;
+    if (this.finished || actor !== this.turn || !this.players.includes(actor) || this.rankings.includes(actor) || !this.hands[actor].includes(card)) return false;
     if (card.type === 'station') return this.phase === 'taxi-station' || connected(this.current, card);
     return this.phase === 'start' && (card.type === 'taxi' || (card.type === 'bus' && !!this.previous));
   }
@@ -53,15 +59,20 @@ export class BattleGame {
   }
   finishTurn() {
     this.phase = 'start';
-    this.turn = this.turn === 'player' ? 'ai' : 'player';
+    if (this.finished) return;
+    const index = this.players.indexOf(this.turn);
+    for (let offset = 1; offset <= this.players.length; offset++) {
+      const next = this.players[(index + offset) % this.players.length];
+      if (!this.rankings.includes(next)) { this.turn = next; return; }
+    }
   }
   end(actor) {
-    if (this.winner || actor !== this.turn || this.phase === 'start') return false;
+    if (this.finished || actor !== this.turn || this.phase === 'start') return false;
     this.finishTurn();
     return true;
   }
   draw(actor) {
-    if (this.winner || actor !== this.turn || this.phase !== 'start') return false;
+    if (this.finished || actor !== this.turn || this.phase !== 'start') return false;
     const card = this.drawOne(actor);
     this.finishTurn();
     return { card };
@@ -88,7 +99,15 @@ export class BattleGame {
       this.table.push(previous);
       this.phase = 'bus-station';
     }
-    if (!this.hands[actor].length) this.winner = actor;
+    if (!this.hands[actor].length) {
+      this.winner ||= actor;
+      this.rankings.push(actor);
+      if (this.continueRanking) {
+        const remaining = this.players.filter(id => !this.rankings.includes(id));
+        if (remaining.length === 1) this.rankings.push(remaining[0]);
+        this.finishTurn();
+      }
+    }
     else if (oldPhase !== 'start' || !this.legalCards(actor).length) this.finishTurn();
     const movement = this.current !== from ? { from: from.name, to: this.current.name,
       mode: card.type === 'bus' ? 'bus' : oldPhase === 'taxi-station' ? 'taxi' : 'metro',
@@ -96,7 +115,7 @@ export class BattleGame {
     return { card, drawn, movement };
   }
   aiStep() {
-    if (this.turn !== 'ai' || this.winner) return false;
+    if (this.turn !== 'ai' || this.finished) return false;
     const legal = this.legalCards('ai');
     // 优先地铁接龙，其次公交，再用出租车；无地铁时也会使用功能牌。
     let card = legal.find(c => c.type === 'station');

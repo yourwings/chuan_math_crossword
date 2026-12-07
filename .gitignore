@@ -34,3 +34,6 @@ out/
 .cache/
 .npm/
 .eslintcache
+# Cloudflare local state and credentials
+.wrangler/
+.dev.vars

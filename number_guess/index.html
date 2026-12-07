@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f4ed">
+  <title>数字侦探 · 猜大小 | 小川数字迷宫</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="app">
+  <header class="topbar"><a href="../index.html" class="home">← 游戏大厅</a><span>小川数字迷宫 / 动脑小挑战</span></header>
+  <div class="intro"><div><p class="eyebrow">跟着线索，一步步找到答案</p><h1>数字侦探<span>猜大小</span></h1></div><button id="settings-button" class="outline">调整范围</button></div>
+  <div class="layout">
+    <section class="play-panel" aria-label="猜数字">
+      <div class="round-info"><span>本局范围 <strong id="round-range">1～100</strong></span><span>已猜 <strong id="attempt-count">0</strong> 次</span></div>
+      <div id="feedback" class="feedback" data-kind="start" role="status" aria-live="polite" aria-atomic="true">
+        <span id="feedback-icon" class="feedback-icon" aria-hidden="true">?</span>
+        <div><h2 id="feedback-title">我藏好了一个数字</h2><p id="feedback-detail">猜一个数，我来告诉你大了还是小了。</p></div>
+      </div>
+      <section class="range-clue" aria-label="剩余范围">
+        <div><span id="range-label">答案还可能在</span><strong id="remaining-range">1～100</strong></div>
+        <div class="range-track" aria-hidden="true"><div id="range-fill"></div></div>
+        <div class="range-ends" aria-hidden="true"><span id="range-min">1</span><span id="range-max">100</span></div>
+      </section>
+      <form id="guess-form" novalidate>
+        <label for="guess-input">你猜是多少？</label>
+        <div class="input-row"><input id="guess-input" type="text" inputmode="none" autocomplete="off" maxlength="8" placeholder="输入数字" aria-describedby="input-help input-error"><button id="guess-button" class="primary" type="submit">猜一下 →</button></div>
+        <p id="input-error" class="input-error" role="alert"></p>
+        <div id="keypad" class="keypad" aria-label="数字键盘">
+          <button type="button" data-key="1">1</button><button type="button" data-key="2">2</button><button type="button" data-key="3">3</button>
+          <button type="button" data-key="4">4</button><button type="button" data-key="5">5</button><button type="button" data-key="6">6</button>
+          <button type="button" data-key="7">7</button><button type="button" data-key="8">8</button><button type="button" data-key="9">9</button>
+          <button type="button" data-key="clear" class="utility">清空</button><button type="button" data-key="0">0</button><button type="button" data-key="back" class="utility" aria-label="删除最后一位">⌫ 删除</button>
+        </div>
+        <p id="input-help" class="small-note">点上面的数字键，也可以用键盘输入，按回车猜一下。</p>
+      </form>
+      <section id="success" class="success" hidden aria-label="本局成绩"><p>一步步缩小范围，你找到它了！</p><p>这次一共猜了 <strong id="final-count"></strong> 次。</p><button id="play-again" class="primary">再玩一局</button><button id="change-range" class="text-button">换个范围</button></section>
+    </section>
+    <aside class="notebook">
+      <div class="notebook-heading"><span class="notebook-icon" aria-hidden="true">≡</span><div><h2>我的线索本</h2><p>每一次猜测，都是新线索</p></div></div>
+      <p id="history-empty" class="history-empty">还没有线索<br><span>先猜一个数字试试吧。</span></p>
+      <ol id="history" aria-label="猜测记录，最新的在前"></ol>
+      <div class="tip"><strong>侦探小提示</strong><p>猜小了，就往大一点猜；猜大了，就往小一点猜。</p><p>试试剩余范围中间的数字，也许能更快找到答案。</p></div>
+      <details class="rules"><summary>怎么玩？</summary><p>系统在指定范围内藏一个整数，最小数和最大数也可能是答案。猜中后显示本局次数，没有倒计时。</p><p>每次有效的新猜测计 1 次，猜中的那次也算。输错格式、超出本局范围或重复猜同一个数，不增加次数。</p></details>
+    </aside>
+  </div>
+</main>
+<dialog id="settings" aria-labelledby="settings-title">
+  <form id="range-form" novalidate>
+    <div class="dialog-heading"><h2 id="settings-title">想挑战多大范围？</h2><button type="button" id="close-settings" class="close" aria-label="关闭范围设置">×</button></div>
+    <p>选一个范围，或者自己填写。</p>
+    <div class="presets" aria-label="常用范围"><button type="button" data-max="10">1～10<span>热身</span></button><button type="button" data-max="50">1～50<span>练习</span></button><button type="button" data-max="100">1～100<span>经典</span></button><button type="button" data-max="1000">1～1000<span>挑战</span></button></div>
+    <div class="range-fields"><label>最小数<input id="minimum" inputmode="numeric" type="text" maxlength="4" value="1" autocomplete="off"></label><span>～</span><label>最大数<input id="maximum" inputmode="numeric" type="text" maxlength="4" value="100" autocomplete="off"></label></div>
+    <p class="small-note">支持 0～9999 的整数，最小数要小于最大数。</p><p id="range-error" class="input-error" role="alert"></p>
+    <p class="settings-note">开始后会换一个秘密数字，并重新统计次数。</p>
+    <button type="submit" class="primary full">按这个范围开始</button><button type="button" id="cancel-settings" class="text-button full">先不改，继续这局</button>
+  </form>
+</dialog>
+<script type="module" src="game.mjs"></script>
+</body>
+</html>

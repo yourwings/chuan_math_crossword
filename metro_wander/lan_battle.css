@@ -16,3 +16,8 @@
 button:disabled { cursor:default; opacity:.5; }
 .file-label input { display:block; margin:6px 0 12px; max-width:100%; }
 @media(min-width:768px) { .connection-panel.connected { display:flex; flex-wrap:wrap; gap:4px 16px; align-items:center; } .connection-panel.connected > details[open] { flex-basis:100%; } }
+
+/* 连接状态栏下仍保留完整左右分栏，手牌仅在左栏内部滚动。 */
+@media(min-width:768px) {
+ #battle-area .battle-layout { --battle-height:clamp(520px,calc(100dvh - 180px),820px); }
+}

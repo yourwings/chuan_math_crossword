@@ -1,11 +1,15 @@
 // 小川数字迷宫 - Service Worker 文件
 // 用于实现离线缓存功能
 
-const CACHE_NAME = 'chuan-math-crossword-v6-metro-lan';
+const CACHE_NAME = 'chuan-math-crossword-v9-number-guess';
 const CACHE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
+  './number_guess/index.html',
+  './number_guess/style.css',
+  './number_guess/game.mjs',
+  './number_guess/engine.mjs',
   './arithmetic_grid/index.html',
   './arithmetic_grid/game.js',
   './arithmetic_grid/initialize-game.js',
@@ -61,6 +65,14 @@ self.addEventListener('activate', event => {
 
 // 拦截请求并从缓存提供资源
 self.addEventListener('fetch', event => {
+  // 信令服务请求及非 GET 请求不进入静态缓存。
+  const url = new URL(event.request.url);
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
+  // 首次配置 Worker 地址后即可生效，不被离线缓存中的空配置覆盖。
+  if (url.pathname.endsWith('/metro_wander/room_config.mjs')) {
+    event.respondWith(fetch(event.request, { cache: 'no-store' }));
+    return;
+  }
   event.respondWith(
     caches.match(event.request)
       .then(response => {
