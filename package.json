@@ -10,11 +10,12 @@
     "test:metro": "node --test metro_wander/tests/*.test.mjs",
     "dev:lan": "vite --host 0.0.0.0 --port 5174 --strictPort --open /metro_wander/lan_battle.html",
     "dev:room": "vite --config scripts/vite-room.config.mjs --host 127.0.0.1 --port 5174 --strictPort --open /metro_wander/room_battle.html",
-    "dev:signal": "wrangler dev --local --config services/metro-signal/wrangler.jsonc --port 8787 --ip 127.0.0.1",
+    "dev:signal": "wrangler dev --local --config services/metro-signal/wrangler.jsonc --port 8787 --ip 127.0.0.1 --var FAMILY_PASSCODE:local-family",
     "deploy:signal": "wrangler deploy --config services/metro-signal/wrangler.jsonc",
     "test:signal": "node services/metro-signal/smoke-test.mjs",
     "build:room-vendor": "node scripts/build-room-vendor.mjs",
     "setup:online": "node scripts/setup-online.mjs",
+    "setup:family": "wrangler secret put FAMILY_PASSCODE --config services/metro-signal/wrangler.jsonc",
     "test:guess": "node --test number_guess/tests/*.test.mjs",
     "dev:guess": "vite --config scripts/vite-guess.config.mjs --host 127.0.0.1 --port 5175 --strictPort --open /number_guess/index.html"
   },

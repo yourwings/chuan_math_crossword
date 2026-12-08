@@ -1,7 +1,7 @@
 // 小川数字迷宫 - Service Worker 文件
 // 用于实现离线缓存功能
 
-const CACHE_NAME = 'chuan-math-crossword-v9-number-guess';
+const CACHE_NAME = 'chuan-math-crossword-v10-online-room';
 const CACHE_ASSETS = [
   './',
   './index.html',

@@ -18,8 +18,7 @@ const active = () => online && !pending && !animating && state?.game && !state.g
 function status(text, error = false) { $('connection-status').textContent = text; $('connection-status').classList.toggle('offline', error); }
 function syncRoster() {
   if (!host || !match || !room) return;
-  match.roster(room.members.map(p => ({ ...p, online: link.online(p.id) })));
-  publish();
+  if (match.roster(room.members.map(p => ({ ...p, online: link.online(p.id) })))) publish();
 }
 function publish(ackId, rejected = false, recipient) {
   if (!match) return;
@@ -91,7 +90,7 @@ function renderLobby() {
   $('ready-button').textContent = mine ? '已准备' : state?.game?.finished ? '准备下一局' : '准备开始';
   $('ready-status').textContent = members.length < 2 ? '邀请至少一位朋友加入' : state?.canStart ? '全员已准备，等待房主开始' : '每人 8 张手牌 · 全员准备后由房主开局';
   $('start-button').hidden = !host;
-  $('start-button').disabled = !state?.canStart || pending || animating || !!locking;
+  $('start-button').disabled = !online || !state?.canStart || pending || animating || !!locking;
   $('start-button').textContent = locking ? '正在开局…' : '开始游戏';
 }
 function lineName(id) {
@@ -178,8 +177,15 @@ function showResult() {
 $('game-result').addEventListener('cancel',()=>{$('game-result').hidden=true;});
 
 const local = ['localhost','127.0.0.1'].includes(location.hostname);
-$('service-url').value = SIGNAL_URL || (local ? 'http://127.0.0.1:8787' : '');
+$('service-url').value = local ? 'http://127.0.0.1:8787' : SIGNAL_URL;
 $('service-settings').open = !SIGNAL_URL && !local;
+const passcodeKey = () => `metro-family:${$('service-url').value.trim()}`;
+function restorePasscode() {
+  try { $('family-passcode').value = sessionStorage.getItem(passcodeKey()) || ''; } catch { /* private browsing */ }
+}
+restorePasscode();
+$('service-url').addEventListener('change', restorePasscode);
+if (local) $('passcode-help').textContent = '本机开发测试口令：local-family（线上使用你设置的家庭口令）';
 const inviteCode = new URLSearchParams(location.hash.slice(1)).get('room');
 if (/^\d{6}$/.test(inviteCode || '')) $('room-code').value = inviteCode;
 async function enter(join) {
@@ -187,12 +193,14 @@ async function enter(join) {
   const code = $('room-code').value.trim();
   if (join && !/^\d{6}$/.test(code)) { status('请输入朋友分享的 6 位房间码。', true); return; }
   if (!$('service-url').value.trim()) { $('service-settings').open = true; status('连接服务尚未配置，请维护者先部署服务并设置地址。', true); return; }
+  const passcode = $('family-passcode').value;
+  if (!passcode) { status('请输入家人分享的家庭口令。', true); $('family-passcode').focus(); return; }
   $('create-room').disabled = $('join-room').disabled = true;
   status('正在进入房间…');
   try {
     link = new RoomLink($('service-url').value.trim(), {
       identity(identity) {
-        host = identity.id === identity.host; online = host;
+        host = identity.id === identity.host; online = false;
         if (host) match = new RoomMatch(metroData.stations, identity.id);
         const url = new URL(location.href); url.hash = new URLSearchParams({ room: identity.code }).toString();
         $('invite-url').value = url.href;
@@ -200,10 +208,15 @@ async function enter(join) {
         $('invite-panel').open = host; render();
       },
       roster(value) { room = value; if (host) syncRoster(); else render(); },
+      connection(connected) {
+        online = connected && (host || link.online(link.identity.host));
+        if (host) syncRoster();
+        render();
+      },
       peer(id, connected) {
         if (host) syncRoster();
         else { online = connected; if (connected) link.send(id, { type: 'hello' }); render(); }
-        status(connected ? '已直连 · 请保持所有玩家页面打开' : '朋友连接中断，正在重连…', !connected);
+        status(connected ? '在线对战已连接 · 请保持所有玩家页面打开' : '朋友连接中断，正在重连…', !connected);
       },
       message: handleMessage, status,
       locked(requestId) {
@@ -216,7 +229,8 @@ async function enter(join) {
       },
       closed(message) { online = false; pending = false; clearTimeout(pendingTimer); status(message, true); render(); }
     });
-    await link.open($('player-name').value.trim().slice(0,16) || (join ? '朋友' : '房主'), join ? code : undefined);
+    await link.open($('player-name').value.trim().slice(0,16) || (join ? '朋友' : '房主'), join ? code : undefined, passcode);
+    try { sessionStorage.setItem(passcodeKey(), passcode); } catch { /* private browsing */ }
   } catch (e) { link?.stop(); link = null; status(e.message || '连接失败，请检查服务地址和网络。', true); render(); }
   finally { $('create-room').disabled = $('join-room').disabled = false; }
 }
@@ -232,8 +246,7 @@ $('start-button').onclick = () => {
 };
 $('retry-link').onclick = () => {
   if (link?.stopped) { status('房间已关闭，请刷新后重新创建或加入。', true); return; }
-  for (const [id, entry] of link.peers) if (!entry.online) link.drop(id);
-  link.tick(); if (!host) link.send(link.identity.host, { type: 'hello' });
+  link.retry(); if (!host) link.send(link.identity.host, { type: 'hello' });
   status('正在重新连接；请让所有玩家回到游戏页面。');
 };
 $('copy-invite').onclick = async () => {

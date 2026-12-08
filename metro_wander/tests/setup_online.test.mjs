@@ -34,14 +34,14 @@ async function fixture(t) {
       assert.match(staged.vars.ALLOWED_ORIGINS,/https:\/\/play.example.com/);
       await writeFile(opts.env.WRANGLER_OUTPUT_FILE_PATH,JSON.stringify({type:'deploy',worker_name:'chuan-metro-signal',targets:['https://chuan-metro-signal.team.workers.dev']})+'\n');
     }
-    return {code:0};
+    return {code:0,stdout:JSON.stringify([{name:'FAMILY_PASSCODE'}])};
   };
-  const opts={root,ask:async()=> 'https://play.example.com/project/',run,log:m=>logs.push(m),env:{},fetchFn:async(url,init)=>({ok:true,json:async()=>({ok:true}),headers:new Headers({'Access-Control-Allow-Origin':init.headers?.Origin||''})})};
+  const opts={root,ask:async()=> 'https://play.example.com/project/',run,log:m=>logs.push(m),env:{},fetchFn:async(url,init)=>({ok:true,json:async()=>({ok:true,protocol:2,configured:true}),headers:new Headers({'Access-Control-Allow-Origin':init.headers?.Origin||''})})};
   return{root,configPath,config,front,calls,logs,run,opts};
 }
 test('已登录时一次部署并回写两个配置，保留原有允许来源',async t=>{
   const f=await fixture(t);await setupOnline(f.opts);
-  assert.equal(f.calls.length,2);assert.ok(f.calls[0].includes('whoami'));assert.ok(f.calls[1].includes('deploy'));
+  assert.equal(f.calls.length,3);assert.ok(f.calls[0].includes('whoami'));assert.ok(f.calls[1].includes('deploy'));
   const config=JSON.parse(await readFile(f.configPath));assert.equal(config.main,'worker.mjs');assert.equal(config.vars.ALLOWED_ORIGINS,'http://localhost:5174,https://old.example.com,https://play.example.com');
   assert.match(await readFile(f.front,'utf8'),/https:\/\/chuan-metro-signal.team.workers.dev/);
   assert.ok(f.logs.some(x=>x.includes('检查通过')));
@@ -50,7 +50,7 @@ test('未登录时先完成登录再部署，依赖缺失时自动安装',async 
   const f=await fixture(t);await rm(join(f.root,'node_modules'),{recursive:true});
   const steps=[];
   await setupOnline({...f.opts,run:async(command,args,opts)=>{steps.push(args.includes('ci')?'install':args[1]);if(args.includes('whoami'))return{code:1};return f.run(command,args,opts);}});
-  assert.deepEqual(steps,['install','whoami','login','deploy']);
+  assert.deepEqual(steps,['install','whoami','login','deploy','secret']);
 });
 test('登录或部署失败不覆盖项目配置',async t=>{
   for(const failAt of ['login','deploy']){
@@ -67,4 +67,26 @@ test('部署返回缺少地址时不把无效配置写进网页',async t=>{
 test('检查模式不登录不部署不写配置，连通性失败保留已部署的正确地址',async t=>{
   const f=await fixture(t);await setupOnline({...f.opts,checkOnly:true});assert.equal(f.calls.length,0);assert.equal(await readFile(f.front,'utf8'),'old configuration');
   await setupOnline({...f.opts,fetchFn:async()=>{throw new Error('offline');}});assert.match(await readFile(f.front,'utf8'),/workers.dev/);assert.ok(f.logs.some(x=>x.includes('暂未完成')));
+});
+
+test('首次部署提示通过 Secret 设置口令，后续部署不覆盖；设置失败不放行',async t=>{
+  const f=await fixture(t);
+  await setupOnline({...f.opts,run:async(command,args,opts)=>{
+    if(args.includes('list')){f.calls.push(args);return{code:0,stdout:'[]'};}
+    return f.run(command,args,opts);
+  }});
+  assert.ok(f.calls.some(a=>a.includes('put')&&a.includes('FAMILY_PASSCODE')));
+  assert.equal((await readFile(f.configPath,'utf8')).includes('FAMILY_PASSCODE'),false);
+  const failed=await fixture(t);
+  await assert.rejects(setupOnline({...failed.opts,run:async(command,args,opts)=>{
+    if(args.includes('list'))return{code:0,stdout:'[]'};
+    if(args.includes('put'))return{code:1};
+    return failed.run(command,args,opts);
+  }}),/口令未设置完成/);
+  assert.equal(await readFile(failed.front,'utf8'),'old configuration');
+});
+test('在线检查发现口令长度无效时明确要求重设，不报配置完成',async t=>{
+  const f=await fixture(t);
+  await assert.rejects(setupOnline({...f.opts,fetchFn:async()=>({ok:true,json:async()=>({ok:true,protocol:2,configured:false}),headers:new Headers({'Access-Control-Allow-Origin':'https://play.example.com'})})}),/setup:family/);
+  assert.equal(f.logs.some(s=>s.startsWith('配置完成')),false);
 });

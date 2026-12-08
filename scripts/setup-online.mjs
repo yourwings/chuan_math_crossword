@@ -78,17 +78,30 @@ export async function setupOnline({ root = projectRoot, ask, run = runProcess, l
     const result = await run(process.execPath, [cli, 'deploy', '--config', stagedPath], { cwd:root, env:{ ...runEnv, WRANGLER_OUTPUT_FILE_PATH:outputPath } });
     if (result.code !== 0) throw new Error('部署未完成，原配置已保留。请按上方提示处理后重试。');
     const url = deployedURL(await readFile(outputPath, 'utf8'), config.name);
+    const secrets = await run(process.execPath, [cli, 'secret', 'list', '--format', 'json', '--config', stagedPath], { cwd:root, env:runEnv, capture:true });
+    let names;
+    try { names = JSON.parse(secrets.stdout); } catch { /* report below without logging secrets */ }
+    if (secrets.code !== 0 || !Array.isArray(names)) throw new Error('服务已部署，但未能检查家庭口令。请重新运行 npm run setup:online；当前网页配置尚未更新。');
+    if (!names.some(secret => secret.name === 'FAMILY_PASSCODE')) {
+      log('首次启用家庭保护：请在下方输入 8–128 个字符的家庭口令（建议不易猜的字母和数字组合）。输入由 Wrangler 隐藏，保存在 Cloudflare Secret 中，不写入代码或邀请链接。');
+      const secret = await run(process.execPath, [cli, 'secret', 'put', 'FAMILY_PASSCODE', '--config', stagedPath], { cwd:root, env:runEnv });
+      if (secret.code !== 0) throw new Error('服务已部署，但家庭口令未设置完成，创建和加入房间将被拒绝。重新运行 npm run setup:online 即可继续。');
+    } else log('已保留现有家庭口令，无需重新设置。');
     // 只在实际部署成功并取得可识别的地址后更新项目文件。
     await writeFile(configPath, JSON.stringify(nextConfig, null, 2)+'\n');
     await writeFile(join(root, 'metro_wander/room_config.mjs'), `// 由 npm run setup:online 自动填写；这是公开地址，不是密钥。\nexport const SIGNAL_URL = ${JSON.stringify(url)};\n`);
-    log(`\n配置完成：${url}\n最后一步：像平时一样把项目提交到 GitHub Pages，等待网页发布。无需手动复制服务地址。`);
+    log(`\n配置已保存：${url}`);
+    let health;
     try {
       const response = await fetchFn(`${url}/health`, { signal:AbortSignal.timeout(10000) });
-      if (!response.ok || (await response.json()).ok !== true) throw new Error();
+      health = await response.json();
+      if (!response.ok || health.ok !== true || health.protocol !== 2) throw new Error();
       const cors = await fetchFn(`${url}/rooms`, { method:'OPTIONS', headers:{ Origin:origin, 'Access-Control-Request-Method':'POST', 'Access-Control-Request-Headers':'Content-Type' }, signal:AbortSignal.timeout(10000) });
       if (!cors.ok || cors.headers.get('Access-Control-Allow-Origin') !== origin) throw new Error();
       log('服务访问与网页来源检查通过。');
     } catch { log('配置已保存，但本机暂未完成在线连通性检查。服务可能仍在生效，请稍后打开网页验证。'); }
+    if (health?.configured === false) throw new Error('服务已部署，但家庭口令必须为 8–128 个字符。运行 npm run setup:family 重新设置；口令有效前无法创建或加入房间。');
+    log('配置完成。最后一步：像平时一样把项目提交到 GitHub Pages，等待网页发布。无需手动复制服务地址。');
     return { origin, url };
   } finally { await rm(temp, { recursive:true, force:true }); }
 }

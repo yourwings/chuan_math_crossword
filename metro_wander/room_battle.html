@@ -19,9 +19,11 @@
 
     <section class="connection-panel" aria-label="朋友房间">
       <div id="room-entry">
-        <h2>和朋友一起漫游</h2><p>2–5 人 · 同一 Wi-Fi · 输入房间码或扫描房主二维码加入</p>
+        <h2>和家人一起漫游</h2><p>2–5 人在线对战 · 不同 Wi-Fi / 手机流量也能加入</p>
         <div class="entry-fields"><label>你的昵称<input id="player-name" maxlength="16" placeholder="输入昵称" autocomplete="nickname"></label>
         <label>朋友的房间码<input id="room-code" maxlength="6" inputmode="numeric" pattern="[0-9]{6}" placeholder="6 位数字" autocomplete="off"></label></div>
+        <label>家庭口令<input id="family-passcode" type="password" maxlength="128" placeholder="向家人询问口令" autocomplete="current-password" aria-describedby="passcode-help"></label>
+        <p id="passcode-help" class="small-note">创建和加入都需要口令；成功后在当前标签页内记住，不会放进邀请链接。</p>
         <div class="connection-actions"><button id="create-room" class="action-button primary">创建房间</button><button id="join-room" class="action-button secondary">加入房间</button></div>
         <details id="service-settings"><summary>连接服务设置</summary><label>服务地址<input id="service-url" type="url" placeholder="https://chuan-metro-signal.你的子域.workers.dev"></label><p>由网页维护者部署一次后配置。普通玩家无需填写；本机测试可使用 http://127.0.0.1:8787。</p></details>
       </div>
@@ -29,10 +31,10 @@
       <div id="room-lobby" hidden>
         <div class="room-heading"><strong>房间 <span id="invite-code"></span></strong><span id="room-size"></span><button id="retry-link" class="quiet-button">重新连接</button></div>
         <div id="members" class="members" aria-label="房间成员" aria-live="polite"></div>
-        <details id="invite-panel"><summary>邀请朋友 · 扫码或分享链接</summary><div class="invite-content"><canvas id="invite-qr" aria-label="扫码加入此房间"></canvas><div><p>朋友用手机相机扫码，输入昵称即可加入。</p><input id="invite-url" readonly aria-label="邀请链接"><button id="copy-invite" class="quiet-button">复制邀请链接</button></div></div></details>
+        <details id="invite-panel"><summary>邀请家人 · 扫码或分享链接</summary><div class="invite-content"><canvas id="invite-qr" aria-label="扫码加入此房间"></canvas><div><p>家人扫码后填写昵称和家庭口令即可加入。</p><input id="invite-url" readonly aria-label="邀请链接"><button id="copy-invite" class="quiet-button">复制邀请链接</button></div></div></details>
         <div id="ready-panel"><p id="ready-status"></p><button id="ready-button" class="action-button primary">准备开始</button><button id="start-button" class="action-button secondary" hidden>开始游戏</button></div>
       </div>
-      <details class="connection-tips"><summary>连接说明</summary><p>房间码服务需要联网；游戏数据在同一 Wi-Fi 的设备间直接传递。不要使用阻止设备互访的访客网络。连接后不需要复制连接信息。</p><p>房主请保持页面打开，刷新或关闭会丢失对局。朋友短暂断线会自动重连，也可在原浏览器标签页刷新后重新加入原房间。未完成排名的玩家断线时暂停对局，不会自动判负。房间 12 小时后到期。</p><p>二维码不含身份凭据。知道房间码的人可在开局前加入，请只分享给朋友。<a href="lan_battle.html">无连接服务时使用手动双人直连</a></p></details>
+      <details class="connection-tips"><summary>连接说明</summary><p>所有玩家需要联网。支持不同 Wi-Fi 和手机流量，输入房间码或扫码即可加入。</p><p>房主请保持页面打开，刷新或关闭会丢失对局。家人短暂断线会自动重连，也可在原浏览器标签页刷新后重新加入原房间。未完成排名的玩家断线时暂停对局，不会自动判负。房间 12 小时后到期。</p><p>加入还需要家庭口令；二维码和邀请链接不含口令或身份凭据，请只分享给家人。<a href="lan_battle.html">手动双人局域网直连</a></p></details>
     </section>
     <section id="battle-area" hidden>
     <div class="battle-layout">

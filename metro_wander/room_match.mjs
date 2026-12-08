@@ -8,12 +8,15 @@ export class RoomMatch {
   }
   roster(members) {
     const next = members.map(p => ({ id: p.id, name: p.name, online: !!p.online }));
-    if (this.game) {
+    const updated = this.game
       // 已开局的座位不能被信令层的临时名单覆盖。
-      this.members = this.members.map(p => ({ ...p, online: !!next.find(n => n.id === p.id)?.online }));
-    } else this.members = next;
+      ? this.members.map(p => ({ ...p, online: !!next.find(n => n.id === p.id)?.online })) : next;
+    // 心跳后的同步或重复名单不应改变版本、打断正在提交的行动。
+    if (JSON.stringify(updated) === JSON.stringify(this.members)) return false;
+    this.members = updated;
     for (const p of this.members) if (!p.online) this.ready[p.id] = false;
     this.revision++;
+    return true;
   }
   get paused() { return !!this.game && !this.game.finished && this.members.some(p => !p.online && !this.game.rankings.includes(p.id)); }
   get canStart() { return (!this.game || this.game.finished) && this.members.length >= 2 && this.members.every(p => p.online && this.ready[p.id]); }

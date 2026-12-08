@@ -260,7 +260,7 @@
 
 ### 地铁漫游朋友对战（2–5 人）
 
-新增六位房间码、二维码邀请、全员准备、断线恢复和多人排名。网页仍可部署到 GitHub Pages；连接服务首次运行 `npm run setup:online` 即可自动配置并部署到 Cloudflare，然后照常提交 GitHub Pages。详见 [部署与本地验证说明](services/metro-signal/README.md)。
+支持不同 Wi-Fi / 手机流量下的 2–5 人在线对战，使用家庭口令和六位房间码 / 二维码加入。对局通过 Cloudflare WebSocket 定向转发，包含全员准备、断线恢复和多人排名。运行 `npm run setup:online` 更新服务并首次设置家庭口令，然后照常提交 GitHub Pages；已有口令会保留。详见 [部署与本地验证说明](services/metro-signal/README.md)。
 
 
 ### 数字侦探 · 猜大小

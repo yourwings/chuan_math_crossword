@@ -57,3 +57,10 @@ test('服务地址只接受 HTTPS 根地址或本机 HTTP，无凭据和参数',
   assert.equal(serviceURL('http://127.0.0.1:8787'),'http://127.0.0.1:8787');
   for(const url of ['http://example.com','https://u:p@example.com','https://example.com/a','https://example.com?key=x','javascript:alert(1)'])assert.throws(()=>serviceURL(url));
 });
+test('重复同步同一成员名单不改变版本，不让已经选好的合法操作失效',()=>{
+  const {match:m}=setup(3);
+  const revision=m.revision,cmd={id:'in-flight',revision,kind:'draw'};
+  assert.equal(m.roster(structuredClone(m.members)),false);
+  assert.equal(m.revision,revision);
+  assert.ok(m.apply(m.game.turn,cmd));
+});

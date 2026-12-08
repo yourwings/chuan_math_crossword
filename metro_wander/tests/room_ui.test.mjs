@@ -16,13 +16,13 @@ function setup() {
     constructor(url,hooks){this.url=url;this.hooks=hooks;this.peers=new Map();this.stopped=false;}
     get self(){return this.identity.id;}
     get host(){return this.self==='p0';}
-    async open(name,code){this.name=name;this.connected=true;this.identity={id:`p${links.length}`,host:'p0',code:'123456'};links.push(this);this.hooks.identity(this.identity);roster();for(const l of links)if(l!==this&&(!l.host!==!this.host)){this.hooks.peer(l.self,true);l.hooks.peer(this.self,true);} }
+    async open(name,code){this.name=name;this.connected=true;this.identity={id:`p${links.length}`,host:'p0',code:'123456'};links.push(this);this.hooks.identity(this.identity);this.hooks.connection(true);roster();for(const l of links)if(l!==this&&(!l.host!==!this.host)){this.hooks.peer(l.self,true);l.hooks.peer(this.self,true);} }
     online(id){return links.some(l=>l.self===id&&l.connected);}
     send(id,value){if(!this.connected)return false;const remote=links.find(l=>l.self===id&&l.connected);if(!remote)return false;if(this.dropState&&value.type==='state'){this.dropState=false;return true;}const copy=structuredClone(value);queueMicrotask(()=>remote.hooks.message(this.self,copy));return true;}
     signal(m){if(m.type==='lock'){locked=true;roster();queueMicrotask(()=>this.hooks.locked(m.requestId));}return true;}
     tick(){} stop(){this.stopped=true;this.connected=false;}
-    offline(){this.connected=false;links[0].hooks.peer(this.self,false);this.hooks.peer('p0',false);roster();}
-    restore(){this.connected=true;roster();links[0].hooks.peer(this.self,true);this.hooks.peer('p0',true);}
+    offline(){this.connected=false;this.hooks.connection(false);links[0].hooks.peer(this.self,false);this.hooks.peer('p0',false);roster();}
+    restore(){this.connected=true;this.hooks.connection(true);roster();links[0].hooks.peer(this.self,true);this.hooks.peer('p0',true);}
   }
   function page(){
     class Element {
@@ -41,7 +41,7 @@ function setup() {
     return{nodes,map,timeouts,run:c=>vm.runInContext(c,context),click:id=>nodes.get(id).click()};
   }
   const pages=[];
-  async function connect(n=5){for(let i=0;i<n;i++){const p=page();pages.push(p);p.nodes.get('player-name').value=`朋友${i}`;p.nodes.get('room-code').value='123456';await p.click(i?'join-room':'create-room');await flush();}}
+  async function connect(n=5){for(let i=0;i<n;i++){const p=page();pages.push(p);p.nodes.get('family-passcode').value='test-family';p.nodes.get('player-name').value=`朋友${i}`;p.nodes.get('room-code').value='123456';await p.click(i?'join-room':'create-room');await flush();}}
   async function start(n=5){await connect(n);for(const p of pages){p.click('ready-button');await flush();}pages[0].click('start-button');await flush();}
   return{pages,links,connect,start};
 }
