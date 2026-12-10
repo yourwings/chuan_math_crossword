@@ -113,3 +113,16 @@ test('拒绝不安全的远程服务地址；本机开发可用 HTTP', () => {
   assert.throws(() => new Link('http://signal.example'), /HTTPS/);
   assert.throws(() => new Link('https://user:secret@signal.example'), /根地址/);
 });
+
+test('网络失败或超时给出可操作中文提示，不暴露口令；服务错误保留原提示',async()=>{
+  const load=fetch=>vm.runInContext(`${source}\nRoomLink;`,vm.createContext({URL,AbortSignal,fetch,sessionStorage:{getItem:()=>null}}));
+  const Network=load(async()=>{throw new TypeError('Failed to fetch');});
+  await assert.rejects(new Network('https://signal.team.workers.dev').open('家人',undefined,'private-passcode'),e=>/自有服务域名/.test(e.message)&&!e.message.includes('private-passcode'));
+  await assert.rejects(new Network('https://metro.example.com').open('家人',undefined,'private-passcode'),/证书和网页来源/);
+  const Timeout=load(async()=>{throw Object.assign(new Error('aborted'),{name:'TimeoutError'});});
+  await assert.rejects(new Timeout('https://metro.example.com').open('家人'),/连接超时/);
+  const Blocked=load(async()=>({status:403,json:async()=>{throw new SyntaxError('HTML challenge');}}));
+  await assert.rejects(new Blocked('https://metro.example.com').open('家人'),/HTTP 403/);
+  const Wrong=load(async()=>({ok:false,status:403,json:async()=>({error:'家庭口令不正确'})}));
+  await assert.rejects(new Wrong('https://metro.example.com').open('家人'),/家庭口令不正确/);
+});

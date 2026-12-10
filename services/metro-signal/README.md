@@ -30,6 +30,41 @@ npm run setup:family
 
 设置后告诉家人新口令即可，无需修改网页。口令不符合长度要求时，服务拒绝创建和加入房间。修改口令不会踢掉已经连接的成员；已签发的座位令牌在房间到期前仍可用于 WebSocket 重连。
 
+## 关闭 VPN 后提示 Failed to fetch
+
+如果同一网页只有开启 VPN 后能连接，而服务地址仍是 `*.workers.dev`，优先排查默认服务域名在当前网络的可达性。这个错误也可能来自 DNS、TLS、跨域或访问拦截；它本身不能证明具体原因。
+
+推荐将房间服务绑定到独立子域名。当前项目可运行：
+
+```sh
+npm run setup:online -- --domain metro.xiaochuanmath.world --zone xiaochuanmath.world
+```
+
+前提：`xiaochuanmath.world` 已在当前 Cloudflare 账号中作为站点接入，并且状态为 **Active（已激活）**。仅注册 Cloudflare 账号、部署 Worker，或在 GitHub Pages 配了自定义域名，都不代表满足此前提。若域名 DNS 尚未托管到 Cloudflare，需要先在 Cloudflare 添加站点、完整保留原 DNS 记录，再按其提示在域名注册商处更新 Nameserver；不要删除 GitHub Pages 的原网站记录。
+
+- 脚本自动添加 Worker Custom Domain，由 Cloudflare 管理对应 DNS 与证书。不要自己把新子域名 CNAME 到 `workers.dev`；已有同名 DNS 记录时，先确认用途，避免覆盖其他服务。
+- 此子域名用于连接服务，原网页继续由 GitHub Pages 提供。家庭口令和房间规则保留。
+- 部署后脚本检查新域名 `/health` 和网页来源的 OPTIONS 预检。检查通过才把网页的 `SIGNAL_URL` 改为新地址；若 DNS / 证书尚未生效或当前网络检查失败，保留旧网页地址，稍后重新运行 `npm run setup:online` 即可。已部署的域名配置会保留，后续更新不会回退到 `workers.dev`。
+- 成功后提交 GitHub 更新网页，所有玩家刷新并创建新房间。更换服务地址后需要重新输入一次家庭口令。
+
+若出现 `10082: Can’t infer zone from route`，表示 Cloudflare 未能识别该服务域名所属的站点：
+
+1. 在 Cloudflare 的网站 / 域名列表确认 **`xiaochuanmath.world`**（主域名，不是 `metro` 子域名）属于部署 Worker 的同一账号，且状态为 **Active**。
+2. 如果没有该站点，先添加主域名；若为 Pending，按控制台提示完成 Nameserver 接入。域名仍可在原注册商管理，不需要转移注册商。迁移 DNS 前保留原 GitHub Pages、邮箱等记录。
+3. 如果站点已 Active，使用上面的 `--zone xiaochuanmath.world` 命令明确指定站点；账号不一致时应先选择正确账号，API Token 也需要对应站点的访问权限。
+
+脚本会保存显式站点参数，后续普通部署继续使用；也会保留配置中已有的 `zone_id`。指定 `--zone` 不会自动创建或激活 Cloudflare 站点，也不能绕过账号权限。
+
+日志中的“Successful trigger changes were not rolled back”表示代码或部分触发器可能已在线上更新，自定义域名绑定仍未完成。本地网页地址未切换不代表线上完全没有变化；无需删除 Worker，完成站点接入后重新部署即可。
+
+部署完，在手机 **关闭 VPN** 后打开 `https://metro.xiaochuanmath.world/health`：
+
+1. 能看到 `{"ok":true,"protocol":2,"configured":true}`：再进入游戏建房、加入，并实际出一张牌，验证 WebSocket 通道。
+2. 健康页正常、游戏仍失败：检查页面来源是否包含 `www`，是否在 `ALLOWED_ORIGINS`；确认网页连接服务设置显示新域名，并检查 Cloudflare 是否向 API 返回浏览器挑战页。
+3. 健康页也打不开：继续检查 DNS、证书和该手机网络的可达性。自定义域名仍使用 Cloudflare 网络，不能保证所有运营商网络可用；需要可靠的中国大陆直连时，再评估可达的服务托管位置。
+
+只检查参数和计划，不部署：`npm run setup:online -- --domain metro.xiaochuanmath.world --check`。
+
 ## 给家人的操作
 
 1. 打开“小川地铁漫游 → 朋友对战（2–5 人）”，填写昵称和家庭口令。

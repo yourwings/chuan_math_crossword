@@ -24,5 +24,12 @@
   "observability": {
     "enabled": false
   },
-  "workers_dev": true
+  "workers_dev": true,
+  "routes": [
+    {
+      "pattern": "metro.xiaochuanmath.world",
+      "custom_domain": true,
+      "zone_name": "xiaochuanmath.world"
+    }
+  ]
 }

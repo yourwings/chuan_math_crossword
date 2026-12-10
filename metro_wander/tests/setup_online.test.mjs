@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pageOrigin, defaultPageURL, deployedURL, setupOnline } from '../../scripts/setup-online.mjs';
+import { pageOrigin, defaultPageURL, deployedURL, setupOnline, serviceHostname, setupOptions } from '../../scripts/setup-online.mjs';
 
 test('完整 Pages 链接自动提取 Origin，默认地址支持仓库页及个人主页',()=>{
   assert.equal(pageOrigin('https://yourwings.github.io/project/metro_wander/room_battle.html#room=123456'),'https://yourwings.github.io');
@@ -32,7 +32,7 @@ async function fixture(t) {
       const staged=JSON.parse(await readFile(args[args.indexOf('--config')+1],'utf8'));
       assert.equal(staged.main,join(root,'services/metro-signal/worker.mjs'));
       assert.match(staged.vars.ALLOWED_ORIGINS,/https:\/\/play.example.com/);
-      await writeFile(opts.env.WRANGLER_OUTPUT_FILE_PATH,JSON.stringify({type:'deploy',worker_name:'chuan-metro-signal',targets:['https://chuan-metro-signal.team.workers.dev']})+'\n');
+      await writeFile(opts.env.WRANGLER_OUTPUT_FILE_PATH,JSON.stringify({type:'deploy',worker_name:'chuan-metro-signal',targets:['https://chuan-metro-signal.team.workers.dev',...(staged.routes||[]).filter(r=>r.custom_domain).map(r=>`${r.pattern} (custom domain${r.zone_name ? ` - zone name: ${r.zone_name}` : r.zone_id ? ` - zone id: ${r.zone_id}` : ''})`)]})+'\n');
     }
     return {code:0,stdout:JSON.stringify([{name:'FAMILY_PASSCODE'}])};
   };
@@ -89,4 +89,92 @@ test('在线检查发现口令长度无效时明确要求重设，不报配置�
   const f=await fixture(t);
   await assert.rejects(setupOnline({...f.opts,fetchFn:async()=>({ok:true,json:async()=>({ok:true,protocol:2,configured:false}),headers:new Headers({'Access-Control-Allow-Origin':'https://play.example.com'})})}),/setup:family/);
   assert.equal(f.logs.some(s=>s.startsWith('配置完成')),false);
+});
+
+test('服务域名参数严格验证，不能误把网页主域名覆盖成 Worker',async t=>{
+  assert.equal(serviceHostname(' Metro.Example.com '),'metro.example.com');
+  assert.deepEqual(setupOptions(['--domain','metro.example.com','--check']),{checkOnly:true,serviceDomain:'metro.example.com',zoneName:''});
+  for(const name of ['https://metro.example.com','example.com/path','example.com:443','user@example.com','localhost','127.0.0.1','other.workers.dev','name.github.io','bad..example.com','-bad.example.com'])assert.throws(()=>serviceHostname(name));
+  for(const args of [['--domain'],['--unknown'],['--domain','a.example.com','--domain','b.example.com']])assert.throws(()=>setupOptions(args));
+  const f=await fixture(t);
+  await assert.rejects(setupOnline({...f.opts,serviceDomain:'play.example.com'}),/不能覆盖/);
+  assert.equal(f.calls.length,0);
+});
+test('部署返回地址优先匹配自定义域名，不匹配时不能悄悄回退 workers.dev',()=>{
+  const output=JSON.stringify({type:'deploy',worker_name:'chuan-metro-signal',targets:['https://chuan-metro-signal.team.workers.dev','metro.example.com (custom domain)']});
+  assert.equal(deployedURL(output,'chuan-metro-signal','metro.example.com'),'https://metro.example.com');
+  assert.throws(()=>deployedURL(output,'chuan-metro-signal','other.example.com'),/未找到/);
+  assert.throws(()=>deployedURL(JSON.stringify({type:'deploy',worker_name:'other',targets:['metro.example.com (custom domain)']}),'chuan-metro-signal','metro.example.com'));
+});
+test('一条命令绑定子域名，保留已有路由和口令，后续普通部署仍使用子域名',async t=>{
+  const f=await fixture(t);
+  const previous={pattern:'other.example.com',custom_domain:true};
+  await writeFile(f.configPath,JSON.stringify({...f.config,routes:[previous]}));
+  await setupOnline({...f.opts,serviceDomain:'metro.example.com'});
+  const config=JSON.parse(await readFile(f.configPath,'utf8'));
+  assert.deepEqual(config.routes,[{pattern:'metro.example.com',custom_domain:true},previous]);
+  assert.match(await readFile(f.front,'utf8'),/https:\/\/metro.example.com/);
+  assert.equal(f.calls.some(a=>a.includes('put')),false);
+  await setupOnline(f.opts);
+  assert.match(await readFile(f.front,'utf8'),/https:\/\/metro.example.com/);
+});
+test('已有自定义域名后重复部署不会覆盖回默认地址',async t=>{
+  const f=await fixture(t);
+  await setupOnline({...f.opts,serviceDomain:'metro.example.com'});
+  await setupOnline(f.opts);
+  assert.match(await readFile(f.front,'utf8'),/https:\/\/metro.example.com/);
+  assert.equal(JSON.parse(await readFile(f.configPath,'utf8')).routes.length,1);
+});
+test('新域名健康检查、协议或跨域检查失败时保留旧网页地址，保存已部署路由供重试',async t=>{
+  for(const failure of ['network','protocol','cors']){
+    const f=await fixture(t);
+    const fetchFn=async(url,init)=>{
+      if(failure==='network')throw new Error('DNS pending');
+      return{ok:true,json:async()=>({ok:true,protocol:failure==='protocol'?1:2,configured:true}),headers:new Headers({'Access-Control-Allow-Origin':failure==='cors'?'https://wrong.example.com':init.headers?.Origin||''})};
+    };
+    await assert.rejects(setupOnline({...f.opts,serviceDomain:'metro.example.com',fetchFn}),/网页服务地址未切换/);
+    assert.equal(await readFile(f.front,'utf8'),'old configuration');
+    assert.equal(JSON.parse(await readFile(f.configPath,'utf8')).routes[0].pattern,'metro.example.com');
+    await setupOnline(f.opts);
+    assert.match(await readFile(f.front,'utf8'),/https:\/\/metro.example.com/);
+  }
+});
+test('自定义域名检查模式不部署、不修改配置',async t=>{
+  const f=await fixture(t);
+  await setupOnline({...f.opts,serviceDomain:'metro.example.com',checkOnly:true});
+  assert.equal(f.calls.length,0);
+  assert.equal(await readFile(f.front,'utf8'),'old configuration');
+  assert.equal(await readFile(f.configPath,'utf8'),JSON.stringify(f.config));
+});
+
+test('显式站点名写入自定义域名路由，支持 Wrangler 带站点说明的成功输出',async t=>{
+  const f=await fixture(t);
+  await setupOnline({...f.opts,serviceDomain:'metro.example.com',zoneName:'example.com'});
+  const config=JSON.parse(await readFile(f.configPath,'utf8'));
+  assert.deepEqual(config.routes[0],{pattern:'metro.example.com',custom_domain:true,zone_name:'example.com'});
+  assert.match(await readFile(f.front,'utf8'),/https:\/\/metro.example.com/);
+  await setupOnline(f.opts);
+  assert.equal(JSON.parse(await readFile(f.configPath,'utf8')).routes[0].zone_name,'example.com');
+});
+test('网页父域名可作为明确站点建议，已有 zone_id 保留且能解析部署结果',async t=>{
+  const f=await fixture(t);
+  await setupOnline({...f.opts,serviceDomain:'metro.play.example.com'});
+  assert.equal(JSON.parse(await readFile(f.configPath,'utf8')).routes[0].zone_name,'play.example.com');
+  await writeFile(f.configPath,JSON.stringify({...f.config,routes:[{pattern:'metro.example.com',custom_domain:true,zone_id:'0123456789abcdef0123456789abcdef'}]}));
+  await setupOnline(f.opts);
+  const route=JSON.parse(await readFile(f.configPath,'utf8')).routes[0];
+  assert.equal(route.zone_id,'0123456789abcdef0123456789abcdef');
+  assert.equal(route.zone_name,undefined);
+  assert.match(await readFile(f.front,'utf8'),/https:\/\/metro.example.com/);
+});
+test('站点参数边界检查，错误站点不发起部署；部分失败提示不声称线上回滚',async t=>{
+  assert.deepEqual(setupOptions(['--domain','metro.example.com','--zone','example.com','--check']),{checkOnly:true,serviceDomain:'metro.example.com',zoneName:'example.com'});
+  assert.throws(()=>setupOptions(['--zone']));
+  const f=await fixture(t);
+  await assert.rejects(setupOnline({...f.opts,serviceDomain:'metro.example.com',zoneName:'other.com'}),/不属于/);
+  await assert.rejects(setupOnline({...f.opts,zoneName:'example.com'}),/同时提供/);
+  assert.equal(f.calls.length,0);
+  await assert.rejects(setupOnline({...f.opts,serviceDomain:'metro.example.com',zoneName:'example.com',run:async(command,args,opts)=>args.includes('deploy')?{code:1}:f.run(command,args,opts)}),e=>/10082/.test(e.message)&&/不会自动回滚/.test(e.message));
+  assert.equal(await readFile(f.front,'utf8'),'old configuration');
+  assert.equal(await readFile(f.configPath,'utf8'),JSON.stringify(f.config));
 });

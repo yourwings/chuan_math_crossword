@@ -17,11 +17,20 @@ export class RoomLink {
     let saved = {};
     const key = `metro-room:${this.url}:${code}`;
     if (code) { try { saved = JSON.parse(sessionStorage.getItem(key) || '{}'); } catch { /* private browsing */ } }
-    const res = await fetch(`${this.url}/rooms${code ? `/${code}/join` : ''}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...saved, name, passcode, protocol: 2 }), signal: AbortSignal.timeout(15000)
-    });
-    const data = await res.json();
+    let res;
+    try {
+      res = await fetch(`${this.url}/rooms${code ? `/${code}/join` : ''}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...saved, name, passcode, protocol: 2 }), signal: AbortSignal.timeout(15000)
+      });
+    } catch (error) {
+      const hostname = new URL(this.url).hostname;
+      const timeout = ['TimeoutError', 'AbortError'].includes(error?.name);
+      throw new Error(`${timeout ? '连接超时' : '无法连接房间服务'}（${hostname}）。请检查网络或稍后重试。${hostname.endsWith('.workers.dev') ? '若仅开启 VPN 后可用，请维护者改用自有服务域名。' : '若网页正常但仍无法加入，请维护者检查服务域名、证书和网页来源配置。'}`);
+    }
+    let data;
+    try { data = await res.json(); if (!data || typeof data !== 'object') throw new Error('invalid response'); }
+    catch { throw new Error(`房间服务未返回有效数据（HTTP ${res.status}），请稍后重试，或请维护者检查服务地址和访问拦截设置。`); }
     if (!res.ok) throw new Error(data.error || '连接服务暂不可用');
     if (data.protocol !== 2) throw new Error('连接服务版本较旧，请维护者更新 Cloudflare 服务后再试。');
     this.identity = data;
