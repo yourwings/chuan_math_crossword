@@ -108,8 +108,9 @@ try {
     const Link = vm.runInContext(`${source}\nRoomLink;`, context);
     const link = new Link(base, {
       identity() { if (link.host) { hostLink = link; match = new RoomMatch(metroData.stations, link.self); } },
-      roster(room) { if (link.host) { match.roster(room.members.map(m => ({ ...m, online: link.online(m.id) }))); publish(); } },
-      connection() { if (link.host && link.room) { match.roster(link.room.members.map(m => ({ ...m, online: link.online(m.id) }))); publish(); } },
+      roster(room) { if (link.host && match.roster(room.members.map(m => ({ ...m, online: link.online(m.id) })))) publish(); },
+      connection() { if (link.host && link.room && match.roster(link.room.members.map(m => ({ ...m, online: link.online(m.id) })))) publish(); },
+      sync() { if (!link.host) link.send(hostLink.self, { type: 'hello' }); },
       peer(id, online) { if (!link.host && online) link.send(id, { type: 'hello' }); },
       message(id, m) {
         if (link.host) {

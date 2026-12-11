@@ -29,7 +29,7 @@ function setup() {
   }
   const clients = [];
   function client() {
-    const storage = new Map(), timers = new Map(); let timer = 0;
+    const storage = new Map(), timers = new Map(), delays = new Map(); let timer = 0;
     const messages = [], statuses = [], connections = [], peers = [];
     const context = vm.createContext({ URL, URLSearchParams, AbortSignal, WebSocket: Socket,
       sessionStorage: { getItem: k => storage.get(k), setItem: (k, v) => storage.set(k, v) },
@@ -41,11 +41,11 @@ function setup() {
         return { ok: true, json: async () => ({ ...member, host: 'p1', code: '123456', protocol: 2 }) };
       },
       Date: { now: () => now }, setInterval: () => 1, clearInterval() {},
-      setTimeout: fn => { timers.set(++timer, fn); return timer; }, clearTimeout: id => timers.delete(id)
+      setTimeout: (fn, ms) => { timers.set(++timer, fn); delays.set(timer, ms); return timer; }, clearTimeout: id => timers.delete(id)
     });
     const Link = vm.runInContext(`${source}\nRoomLink;`, context);
     const link = new Link('https://signal.example', { message: (id, m) => messages.push({ id, m }), status: t => statuses.push(t), connection: value => connections.push(value), peer: (id, value) => peers.push({ id, value }) });
-    const value = { link, messages, statuses, timers, connections, peers, storage }; clients.push(value); return value;
+    const value = { link, messages, statuses, timers, connections, peers, storage, delays, fire(id) { const cb = timers.get(id); timers.delete(id); cb?.(); } }; clients.push(value); return value;
   }
   async function connect(count) {
     for (let i = 0; i < count; i++) { const c = client(); await c.link.open(`玩家${i}`, i ? '123456' : undefined, 'test-family'); await flush(); }
@@ -102,7 +102,8 @@ test('阻止客人伪装裁判和发错收件人的快照；拒绝过时连接�
 });
 test('心跳超时关闭失效连接，被替换的座位停止重连', async () => {
   const s = setup(); await s.connect(2); const [host, guest] = s.clients;
-  s.advance(46000); guest.link.tick(); await flush(); assert.equal(guest.link.connected, false);
+  guest.link.socket.send = () => {}; guest.link.tick(); s.advance(8000);
+  guest.fire(guest.link.watchdog); await flush(); assert.equal(guest.link.connected, false);
   guest.link.retry(); await flush(); guest.link.socket.close(4001); await flush();
   assert.equal(guest.link.stopped, true); assert.equal(guest.timers.size, 0); host.link.stop();
 });
@@ -125,4 +126,66 @@ test('网络失败或超时给出可操作中文提示，不暴露口令；服�
   await assert.rejects(new Blocked('https://metro.example.com').open('家人'),/HTTP 403/);
   const Wrong=load(async()=>({ok:false,status:403,json:async()=>({error:'家庭口令不正确'})}));
   await assert.rejects(new Wrong('https://metro.example.com').open('家人'),/家庭口令不正确/);
+});
+
+test('后台停留两分钟后先探测，健康连接不会被主动断开',async()=>{
+  const s=setup();await s.connect(2);const c=s.clients[1],ws=c.link.socket;
+  s.advance(120000);c.link.tick();await flush();
+  assert.equal(c.link.socket,ws);assert.equal(c.link.connected,true);assert.equal(c.timers.size,0);
+  for(const c of s.clients)c.link.stop();
+});
+test('心跳无响应且 close 卡住时也会重连，旧 socket 不能再修改状态',async()=>{
+  const s=setup();await s.connect(2);const c=s.clients[1],old=c.link.socket;
+  old.send=()=>{};old.close=()=>{old.readyState=2;};
+  c.link.tick();s.advance(8000);c.fire(c.link.watchdog);
+  assert.equal(c.link.connected,false);assert.ok(c.delays.get(c.link.reconnect)<1000);
+  c.fire(c.link.reconnect);await flush();
+  assert.notEqual(c.link.socket,old);assert.equal(c.link.connected,true);
+  old.onclose({code:4001});old.onerror();assert.equal(c.link.stopped,false);
+  for(const c of s.clients)c.link.stop();
+});
+test('挂起期间错过心跳响应，晚到的超时回调只重做探测',async()=>{
+  const s=setup();await s.connect(2);const c=s.clients[1],ws=c.link.socket,send=ws.send;
+  ws.send=()=>{};c.link.tick();s.advance(90000);ws.send=send;
+  c.fire(c.link.watchdog);await flush();
+  assert.equal(c.link.socket,ws);assert.equal(c.link.connected,true);
+  for(const c of s.clients)c.link.stop();
+});
+test('返回前台主动探测与心跳校准，不额外创建健康连接',async()=>{
+  const s=setup();await s.connect(2);const c=s.clients[1],ws=c.link.socket;let syncs=0;
+  c.link.hooks.sync=()=>syncs++;c.link.retry();await flush();
+  assert.equal(syncs,1);assert.equal(c.link.socket,ws);assert.equal(c.timers.size,0);
+  for(const c of s.clients)c.link.stop();
+});
+test('连续短暂连接失败逐步退避；稳定三十秒后恢复快速重连',async()=>{
+  const s=setup();await s.connect(2);const c=s.clients[1];let previous=0;
+  for(let i=0;i<4;i++){
+    c.link.socket.close();await flush();const delay=c.delays.get(c.link.reconnect);
+    assert.ok(delay>previous);previous=delay;c.fire(c.link.reconnect);await flush();
+  }
+  s.advance(31000);c.link.tick();await flush();c.link.socket.close();await flush();
+  assert.ok(c.delays.get(c.link.reconnect)<1000);
+  for(const c of s.clients)c.link.stop();
+});
+test('限流关闭至少等待十秒，避免立即重复撞限流',async()=>{
+  const s=setup();await s.connect(2);const c=s.clients[1];c.link.socket.close(4008);await flush();
+  assert.ok(c.delays.get(c.link.reconnect)>=10000);
+  for(const c of s.clients)c.link.stop();
+});
+
+test('持续收到单向消息也不能掩盖心跳未回应，仍会重建连接',async()=>{
+  const s=setup();await s.connect(2);const c=s.clients[1];c.link.socket.send=()=>{};c.link.tick();
+  s.deliver(c.link.socket,c.link.room);await flush();s.advance(8000);c.fire(c.link.watchdog);
+  assert.equal(c.link.connected,false);
+  for(const c of s.clients)c.link.stop();
+});
+test('新连接收到名单之前不可用；握手超时也会安排下一次重连',async()=>{
+  const s=setup();await s.connect(2);const c=s.clients[1];c.link.socket.close();await flush();c.link.retry();
+  assert.equal(c.link.connected,false);assert.equal(c.link.online(s.clients[0].link.self),false);
+  await flush();assert.equal(c.link.connected,true);
+  // 模拟已建立 TCP/WebSocket、却始终没有收到房间名单。
+  c.link.connect();const ws=c.link.socket;ws.onmessage=()=>{};await flush();
+  assert.equal(c.link.connected,false);s.advance(10000);c.fire(c.link.watchdog);
+  assert.equal(c.link.socket,null);assert.ok(c.timers.has(c.link.reconnect));
+  for(const c of s.clients)c.link.stop();
 });

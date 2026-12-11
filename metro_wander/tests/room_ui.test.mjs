@@ -88,3 +88,43 @@ test('完整五页面对战到结算，手牌、位置、版本与排名一致',
   }
   assert.ok(s.pages[0].run('state.game.finished'));for(const p of s.pages)assert.ok(p.nodes.get('game-result').open);
 });
+
+// 手机可立即连出两张牌，平板的第一段动画仍未结束。
+for (const actor of ['p0', 'p1']) test(`快速连出两张地铁牌：${actor} 操作，另一端动画卡住也立即同步回合`, async () => {
+  const s=setup();await s.start(2);const [host]=s.pages;
+  host.run(`match.game.turn='${actor}';match.game.phase='start';match.game.hands.${actor}=[0,1,2].map(i=>({id:900+i,type:'station',name:'站'+i,lines:match.game.current.lines}));match.revision++;publish();`);await flush();
+  const player=s.pages[Number(actor.slice(1))], observer=s.pages[actor==='p0'?1:0];
+  observer.map.hold();
+  for(let i=0;i<2;i++){player.nodes.get('player-hand').children[0].click();player.click('play-metro-btn');await flush();}
+  const next=actor==='p0'?'p1':'p0';
+  for(const page of s.pages){assert.equal(page.run('state.game.turn'),next);assert.equal(page.run('state.revision'),host.run('match.revision'));assert.equal(page.run('state.game.current.name'),'站1');}
+  // 卡住的动画到期后解锁；迟到的旧动画不能回滚局面。
+  for(const cb of [...observer.timeouts.values()])cb();await flush();
+  assert.equal(observer.run('animating'),false);assert.equal(observer.run('active()'),true);
+  observer.map.finish();await flush();assert.equal(observer.run('state.game.turn'),next);
+});
+test('即使最终回合通知丢失，心跳校准也能恢复，不重复摸牌',async()=>{
+  const s=setup();await s.start(2);const [host,guest]=s.pages;
+  s.links[0].dropState=true;host.click('draw-card-btn');await flush();
+  assert.equal(guest.run('state.game.turn'),'p0');
+  s.links[1].hooks.sync();await flush();
+  assert.equal(guest.run('state.game.turn'),'p1');assert.equal(guest.run('state.revision'),host.run('state.revision'));
+  assert.equal(host.run('state.game.hand.length'),9);
+});
+test('先前的同步回应不能提前解锁正在提交的命令',async()=>{
+  const s=setup();await s.start(2);s.pages[0].click('draw-card-btn');await flush();const guest=s.pages[1];
+  s.links[1].send=()=>true;guest.click('draw-card-btn');
+  guest.run('receiveState({...state,synced:true})');
+  assert.equal(guest.run('pending'),true);assert.equal(guest.run('active()'),false);
+});
+
+test('旧动画迟到完成、重复及过期快照都不能解锁新动画或回滚回合',async()=>{
+  const s=setup();await s.start(2);const [host,guest]=s.pages;
+  host.run("match.game.hands.p0=[0,1,2].map(i=>({id:900+i,type:'station',name:'站'+i,lines:match.game.current.lines}));match.revision++;publish();");await flush();
+  guest.map.hold();host.nodes.get('player-hand').children[0].click();host.click('play-metro-btn');await flush();
+  guest.run('var olderState=state');const finishOld=guest.map.finish;
+  guest.map.hold();host.nodes.get('player-hand').children[0].click();host.click('play-metro-btn');await flush();
+  finishOld();await flush();guest.run('receiveState({...state,synced:true});receiveState(olderState)');
+  assert.equal(guest.run('animating'),true);assert.equal(guest.run('state.game.turn'),'p1');assert.equal(guest.map.moves.length,2);
+  guest.map.finish();await flush();assert.equal(guest.run('active()'),true);
+});
