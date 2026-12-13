@@ -1,5 +1,6 @@
 // 仅对本机 Worker 测试；包括拒绝恶意消息和频率限制，不用于线上服务压测。
 import assert from 'node:assert/strict';
+import { chengduData } from '../../metro_wander/data/chengdu-network.mjs';
 import WebSocket from 'ws';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
@@ -24,8 +25,8 @@ function socketURL(identity) {
   const url = new URL(`${base}/rooms/${identity.code}/socket`); url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   url.search = new URLSearchParams({ id: identity.id, token: identity.token }); return url;
 }
-async function connect(identity) {
-  const ws = new WebSocket(socketURL(identity), { origin, headers: { 'CF-Connecting-IP': ip } }); sockets.push(ws); ws.messages = [];
+async function connect(identity, address = ip) {
+  const ws = new WebSocket(socketURL(identity), { origin, headers: { 'CF-Connecting-IP': address } }); sockets.push(ws); ws.messages = [];
   ws.on('message', raw => ws.messages.push(JSON.parse(raw)));
   await new Promise((resolve, reject) => { ws.once('open', resolve); ws.once('error', reject); }); return ws;
 }
@@ -40,13 +41,75 @@ async function rejectedSocket(identity) {
     bad.on('error', () => {}); bad.on('open', () => { bad.close(); reject(new Error('非法身份通过')); });
   });
 }
+// 三个真实客户端只凭各自收到的手牌和合法操作打到结算，不修改裁判数据。
+async function playThree() {
+  const address = '192.0.2.231';
+  const create = path => post(path, { name: '朋友' }, 200, origin, address);
+  const host = await create('/rooms');
+  const join = () => create('/rooms/' + host.code + '/join');
+  const seats = [host, await join(), await join()];
+  const peers = new Map();
+  for (const seat of seats) peers.set(seat.id, await connect(seat, address));
+  const room = await wait(peers.get(host.id), m => m.members?.length === 3 && m.members.every(p => p.online));
+  const act = (actor, kind, revision, cardId) => send(peers.get(actor), {
+    type: 'command', command: { id: crypto.randomUUID(), revision, kind, cardId }
+  });
+  for (const seat of seats) act(seat.id, 'ready', room.revision);
+  const ready = await wait(peers.get(host.id), m => m.canStart);
+  act(host.id, 'start', ready.revision);
+
+  let first, previous = ready.revision;
+  for (let step = 0; step < 600; step++) {
+    const states = await Promise.all([...peers.values()].map(ws => wait(ws, m => m.game && m.revision > previous)));
+    const { game, revision } = states[0];
+    for (const m of states) {
+      assert.equal(m.revision, revision);
+      assert.equal(m.game.turn, game.turn);
+      assert.equal(m.game.phase, game.phase);
+      assert.equal(m.game.paused, false);
+      assert.deepEqual(m.game.rankings, game.rankings);
+      assert.deepEqual(m.game.counts, game.counts);
+      assert.equal(m.game.hand.length, game.counts[m.self]);
+      if (m.self !== game.turn) assert.deepEqual(m.game.legal, []);
+    }
+    if (game.finished) {
+      assert.equal(game.turn, null);
+      assert.equal(game.rankings[0], first);
+      assert.equal(new Set(game.rankings).size, 3);
+      send(peers.get(host.id), { type: 'close' });
+      console.log('PASS: 三人真实对局，第一名离线和重连不打断其余两人，三端名次、回合及手牌数一致。');
+      return;
+    }
+    assert.ok(!game.rankings.includes(game.turn));
+    const { legal, phase } = states.find(m => m.self === game.turn).game;
+    previous = revision;
+    if (!first && game.rankings.length === 1) {
+      first = game.rankings[0];
+      peers.get(first).close();
+      const others = seats.filter(p => p.id !== first);
+      for (const p of others) await wait(peers.get(p.id), m => m.members.some(s => s.id === first && !s.online));
+      const returning = await connect(seats.find(s => s.id === first), address);
+      peers.set(first, returning);
+      const restored = await wait(returning, m => m.synced);
+      assert.deepEqual(restored.game.rankings, [first]);
+      assert.equal(restored.game.hand.length, 0);
+      assert.equal(restored.game.turn, game.turn);
+      previous = restored.revision;
+      // 模拟下一位在观战者离线之前已按下按钮，操作稍后才到达。
+    }
+    act(game.turn, legal.length ? 'play' : phase === 'start' ? 'draw' : 'end', revision, legal[0]);
+  }
+  assert.fail('三人牌局未结算');
+}
+
 try {
   const health = await (await fetch(`${base}/health`)).json(); assert.equal(health.protocol, 3); assert.equal(health.configured, true);
   await post('/rooms', {}, 403, 'https://untrusted.example');
   await post('/rooms', { passcode: undefined }, 403);
   await post('/rooms', { passcode: 'wrong-password' }, 403);
   await post('/rooms', { protocol: 2 }, 426);
-  const h = await post('/rooms', { name: '测试房主' }); assert.match(h.code, /^\d{6}$/); const host = await connect(h);
+  await post('/rooms', { city: 'unknown' }, 400);
+  const h = await post('/rooms', { name: '测试房主' }); assert.equal(h.city, 'beijing'); assert.match(h.code, /^\d{6}$/); const host = await connect(h);
   await post(`/rooms/${h.code}/join`, { passcode: 'wrong-password' }, 403);
   const members = await Promise.all(Array.from({ length: 4 }, (_, i) => post(`/rooms/${h.code}/join`, { name: `测试朋友${i + 1}` })));
   const guests = []; for (const m of members) guests.push(await connect(m));
@@ -103,6 +166,8 @@ try {
   for (let i = 0; i < 31; i++) await post('/rooms', { passcode: 'wrong-password' }, i < 30 ? 403 : 429, origin, rateIP);
   console.log('PASS: 真实 Worker 口令、CORS、五人上限、身份防冒用、服务端裁判、拒绝伪造局面、跨房间隔离、锁房重连、大小和频率限制。');
 
+  await playThree();
+
   // 五个客户端均不加载游戏引擎，只有 Worker 发牌和裁决。
   const source = readFileSync(new URL('../../metro_wander/room_link.mjs', import.meta.url), 'utf8').replace(/export /g, '');
   const states = new Map();
@@ -117,10 +182,12 @@ try {
     const link = new Link(base, {
       state(m) { states.set(link.self, m); }
     });
-    links.push(link); await link.open(`真实玩家${i}`, i ? links[0].identity.code : undefined, passcode);
+    links.push(link); await link.open(`真实玩家${i}`, i ? links[0].identity.code : undefined, passcode, false, i ? 'beijing' : 'chengdu');
+    assert.equal(link.identity.city, 'chengdu');
     await until(() => states.has(link.self), '首次状态同步');
   }
   const [hostLink, guest] = links;
+  await post(`/rooms/${hostLink.identity.code}/join`, {}, 426);
   const synced = () => links.every(l => states.get(l.self)?.revision === hostLink.room.revision);
   await until(synced);
   // 在真实中转上只丢弃一个自动心跳，验证普通 ping 复核和原连接复用。
@@ -139,7 +206,12 @@ try {
   await until(() => hostLink.room.canStart && synced(), '全员准备');
   command(hostLink.socket, 'start', hostLink.room.revision);
   await until(() => hostLink.room.game && synced(), '开局');
+  const deck = new Map(chengduData.stations.filter(s => s.cardmode).map(s => [s.name, s.lines]));
   for (const link of links) {
+    const { current, hand } = link.room.game;
+    for (const card of [current, ...hand]) {
+      if (card.type === 'station') assert.deepEqual([...card.lines], deck.get(card.name), card.name);
+    }
     const cmd = { id: crypto.randomUUID(), revision: link.room.revision, kind: 'draw' };
     link.signal({ type: 'command', command: cmd });
     await until(() => link.room.ack === cmd.id && synced(), '轮流摸牌');
@@ -158,7 +230,7 @@ try {
   assert.equal(hostLink.room.game.paused, false);
   await until(() => guest.connected && synced() && hostLink.online(guest.self), '客人自动恢复', 8000);
   assert.equal(JSON.stringify(hostLink.room.game), before);
-  console.log('PASS: 五客户端轮流行动、重复命令过滤、房主和客人重连保留原局面。');
+  console.log('PASS: 成都房间五客户端跨城市加入、轮流行动、重复命令过滤、房主和客人重连保留原局面。');
 
   command(hostLink.socket, 'draw', hostLink.room.revision);
   await until(() => guest.room.game.turn === guest.self && synced(), '轮到客人');
@@ -170,6 +242,7 @@ try {
   assert.equal(guest.room.game.paused, false);
   await until(() => guest.room.game.paused, '实测 30 秒宽限期到期自动暂停', 38000);
   const resumeHost = await post(`/rooms/${savedHost.code}/join`, { ...savedHost, resume: true });
+  assert.equal(resumeHost.city, 'chengdu');
   const back = await connect(resumeHost);
   const current = await wait(back, m => m.synced);
   assert.equal(current.game.hand.length, 10); assert.equal(current.game.turn, links[2].self);

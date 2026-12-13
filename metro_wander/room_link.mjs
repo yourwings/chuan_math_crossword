@@ -16,7 +16,7 @@ export class RoomLink {
   get host() { return this.identity?.id === this.identity?.host; }
   get self() { return this.identity?.id; }
   get connected() { return this.ready && this.socket?.readyState === 1; }
-  async open(name, code, passcode, resume = false) {
+  async open(name, code, passcode, resume = false, city = 'beijing') {
     let saved = {};
     const key = `metro-room:${this.url}:${code}`;
     if (code) { try { saved = JSON.parse(sessionStorage.getItem(key) || '{}'); } catch { /* private browsing */ } }
@@ -24,7 +24,7 @@ export class RoomLink {
     try {
       res = await fetch(`${this.url}/rooms${code ? `/${code}/join` : ''}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: saved?.id, token: saved?.token, name, passcode, resume, protocol: 3 }), signal: AbortSignal.timeout(15000)
+        body: JSON.stringify({ id: saved?.id, token: saved?.token, name, passcode, resume, city, protocol: 3 }), signal: AbortSignal.timeout(15000)
       });
     } catch (error) {
       const hostname = new URL(this.url).hostname;
@@ -36,6 +36,7 @@ export class RoomLink {
     catch { throw new Error(`房间服务未返回有效数据（HTTP ${res.status}），请稍后重试，或请维护者检查服务地址和访问拦截设置。`); }
     if (!res.ok) throw new Error(data.error || '连接服务暂不可用');
     if (data.protocol !== 3) throw new Error('连接服务版本较旧，请维护者更新 Cloudflare 服务后再试。');
+    if (!data.city && city === 'chengdu' && !code) throw new Error('当前房间服务还不支持成都，请先更新 Cloudflare 服务。');
     this.identity = data;
     try { sessionStorage.setItem(`metro-room:${this.url}:${data.code}`, JSON.stringify({ id: data.id, token: data.token })); } catch { /* private browsing */ }
     this.hooks.identity?.(data); this.connect();

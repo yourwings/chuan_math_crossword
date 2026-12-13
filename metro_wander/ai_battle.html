@@ -10,14 +10,14 @@
 <body>
   <main class="game-container">
     <header class="page-header">
-      <a class="home-link" href="main.html" aria-label="返回游戏主页">⌂ <span>游戏大厅</span></a>
+      <a class="home-link" data-city-link href="main.html" aria-label="返回游戏主页">⌂ <span>游戏大厅</span></a>
       <h1>小川地铁漫游</h1>
       <button id="read-hint-btn" class="quiet-button">🔊 听提示</button>
     </header>
     <div class="battle-layout">
     <div class="play-column">
     <section class="trip-board" aria-label="我们的旅程">
-      <div class="board-top"><span class="trip-label">BEIJING / 地铁接龙</span><span id="current-turn" class="turn-pill"></span></div>
+      <div class="board-top"><span class="trip-label"><span data-city-name>北京</span> / 地铁接龙</span><span id="current-turn" class="turn-pill"></span></div>
       <div class="journey">
         <div class="previous-stop"><span class="eyebrow">上一站</span><strong id="previous-name">暂无上一站</strong><div id="previous-lines" class="station-lines"></div><span class="small-note" id="previous-help">先坐一次地铁吧</span></div>
         <div class="track" aria-hidden="true"><span>→</span></div>
@@ -46,12 +46,12 @@
     <dialog class="game-result" id="game-result" aria-label="对局结果" hidden></dialog>
     </div>
     <aside class="map-panel" aria-label="北京地铁线路图">
-      <div class="map-header"><div><span class="map-kicker">BEIJING METRO</span><h2>北京地铁线路图</h2></div><span class="map-live">对局路线</span></div>
+      <div class="map-header"><div><span class="map-kicker">BEIJING METRO</span><h2><span data-city-name>北京</span>地铁线路图</h2></div><span class="map-live">对局路线</span></div>
       <p id="route-caption" role="status" aria-live="polite">准备出发</p>
       <div id="network-map"></div>
       <div class="map-controls"><button id="map-zoom-in" aria-label="放大地图">＋</button><button id="map-zoom-out" aria-label="缩小地图">−</button><button id="map-overview">全线网</button><button id="map-locate">当前位置</button><button id="map-replay">重播路线</button></div>
       <p class="map-note">实线：地铁线路 · 虚线：出租车 / 公交游戏移动示意<br>拖动地图平移，使用 ＋ / − 缩放。地铁移动沿线路显示。</p>
-      <details class="map-source"><summary>数据来源与范围</summary><p><a href="https://map.amap.com/subway/index.html" target="_blank" rel="noopener noreferrer">高德地图地铁线网</a> · 2026-12-02 数据快照。线路示意坐标，非地理比例；不含亦庄 T1，不代表实时运营信息。游戏站牌沿用项目现有规则。</p></details>
+      <details class="map-source"><summary>数据来源与范围</summary><p><a href="https://map.amap.com/subway/index.html" target="_blank" rel="noopener noreferrer">高德地图地铁线网</a><span class="map-note-data"></span></p></details>
     </aside>
     </div>
     <details class="grownup-panel">
@@ -73,6 +73,6 @@
       </div>
     </details>
   </main>
-  <script type="module" src="ai_battle.js"></script>
+  <script type="module" src="ai_battle.js?v=cities"></script>
 </body>
 </html>

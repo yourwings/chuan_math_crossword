@@ -48,19 +48,20 @@ export class RoomMatch {
     if (!cmd || typeof cmd.id !== 'string' || !cmd.id || cmd.id.length > 100 || !this.members.some(p => p.id === actor && p.online)) return false;
     const key = `${actor}:${cmd.id}`;
     if (this.seen.has(key) || !Number.isSafeInteger(cmd.revision) || cmd.revision > this.revision) return false;
-    // 允许多位玩家同时准备；开局、出牌必须基于当前版本。
-    if (cmd.kind === 'ready' ? cmd.revision < (this.event?.revision ?? 0) : cmd.revision !== this.revision) return false;
+    // 房间版本也记录上下线。观战者退出或重连，不应让正在途中的出牌失效。
+    // 每次开局和牌局操作都会推进 event.revision，跨行动的旧命令仍然拒绝。
+    if (cmd.revision < (this.event?.revision ?? 0)) return false;
     if (cmd.kind === 'ready') {
       if (this.game && !this.game.finished || this.ready[actor]) return false;
       this.ready[actor] = true;
     } else if (cmd.kind === 'start') {
-      if (actor !== this.host || !this.canStart) return false;
+      if (actor !== this.host || !this.canStart || cmd.revision !== this.revision) return false;
       this.game = new BattleGame(createDeck(this.stations), { players: this.members.map(p => p.id), continueRanking: true });
       this.round++; this.game.turn = this.members[(this.round - 1) % this.members.length].id;
       this.ready = {}; this.event = { kind: 'start', revision: this.revision + 1 };
     } else {
       const g = this.game;
-      if (!g || g.finished || this.paused || g.turn !== actor) return false;
+      if (!g || g.finished || this.paused || g.turn !== actor || g.rankings.includes(actor)) return false;
       let result;
       if (cmd.kind === 'play') {
         const card = g.hands[actor].find(c => c.id === cmd.cardId);
@@ -82,6 +83,6 @@ export class RoomMatch {
       members: this.members, names: Object.fromEntries(this.members.map(p => [p.id, p.name])), ready: this.ready, canStart: this.canStart, event: this.event,
       game: g ? { hand: g.hands[actor], counts: Object.fromEntries(g.players.map(id => [id, g.hands[id].length])),
         legal: this.paused ? [] : g.legalCards(actor).map(c => c.id), current: g.current, previous: g.previous || null,
-        turn: g.turn, phase: g.phase, finished: g.finished, rankings: g.rankings, paused: this.paused, deckCount: g.deck.length, stats: g.stats } : null });
+        turn: g.finished ? null : g.turn, phase: g.phase, finished: g.finished, rankings: g.rankings, paused: this.paused, deckCount: g.deck.length, stats: g.stats } : null });
   }
 }

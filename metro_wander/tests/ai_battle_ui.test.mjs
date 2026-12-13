@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { BattleGame, createDeck, CARD_TYPE } from '../battle_engine.mjs';
-import { network } from '../data/beijing-network.mjs';
 import { metroData } from '../metro_data.js';
 function setup(map = null) {
   const nodes = new Map();
@@ -33,7 +32,7 @@ function setup(map = null) {
   const actions = new Element();
   actions.appendChild(nodes.get('new-game-btn'));
   const timers = new Map(); let nextTimer = 0;
-  const context = vm.createContext({ createRouteMap: () => map, network, BattleGame, createDeck, CARD_TYPE, metroData,
+  const context = vm.createContext({ createRouteMap: () => map, BattleGame, createDeck, CARD_TYPE, metroData,
     document: { getElementById: id => nodes.get(id), createElement: () => new Element(), querySelector: () => actions },
     setTimeout: fn => { timers.set(++nextTimer, fn); return nextTimer; },
     clearTimeout: id => timers.delete(id)

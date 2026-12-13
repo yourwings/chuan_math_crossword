@@ -1,8 +1,11 @@
+import { selectedCity } from './city.mjs';
+import { chengduData } from './data/chengdu-network.mjs';
+
 // 北京地铁基础数据
 // 北京地铁截至2025年1月29条线路522座车站最新数据
 // istransfer属性：1表示换乘站（线路数>1），0表示非换乘站
 
-const metroData = {
+const beijingData = {
     stations: [
         { name: "环球度假区", lines:[1, 7], cardmode: 1, istransfer: 1},
         { name: "花庄", lines: [1, 7], cardmode: 1, istransfer: 1},
@@ -447,6 +450,12 @@ const metroData = {
         { id: "dxjc", name: "大兴机场线" }
       ]
 };
+
+// 服务端显式按房间选择，浏览器根据大厅链接选择。
+export function getMetroData(city) {
+  return city === 'chengdu' ? chengduData : beijingData;
+}
+const metroData = getMetroData(selectedCity);
 
 // 获取两个站点之间是否直接相连
 function areStationsConnected(station1, station2) {

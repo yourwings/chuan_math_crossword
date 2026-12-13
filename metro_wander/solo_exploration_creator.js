@@ -1,7 +1,7 @@
 // 单人漫游出题版模式实现
 
-import { metroData, areStationsConnected } from './metro_data.js';
-import { findPath } from './path_finder.js';
+import { metroData, areStationsConnected } from './metro_data.js?v=cities';
+import { findPath } from './path_finder.js?v=cities';
 import {
   showLoadingState,
   dealMetroCards,

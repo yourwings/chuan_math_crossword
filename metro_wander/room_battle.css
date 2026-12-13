@@ -7,6 +7,9 @@
 .member { display:inline-flex; align-items:center; gap:6px; background:#edf2f8; color:#3a4b61; padding:7px 10px; border-radius:8px; font-size:13px; }
 .member .quiet-button { padding:2px 5px; min-height:28px; }
 .member-turn { color:#174a9b; background:#dceaff; box-shadow:inset 0 0 0 1px #9bc0ef; font-weight:bold; }
+.member-ranked { color:#236440; background:#e4f4ea; }
+.travelers { flex-wrap:wrap; gap:4px 10px; overflow-wrap:anywhere; }
+.member, .turn-pill { overflow-wrap:anywhere; }
 .invite-content { display:flex; gap:18px; align-items:center; flex-wrap:wrap; padding:12px 0; }
 #invite-qr { width:180px; height:180px; background:white; }
 .invite-content > div { flex:1; min-width:200px; }

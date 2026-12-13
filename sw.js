@@ -1,7 +1,7 @@
 // 小川数字迷宫 - Service Worker 文件
 // 用于实现离线缓存功能
 
-const CACHE_NAME = 'chuan-math-crossword-v14-room-referee';
+const CACHE_NAME = 'chuan-math-crossword-v17-metro-rankings';
 const CACHE_ASSETS = [
   './',
   './index.html',
@@ -68,6 +68,8 @@ self.addEventListener('fetch', event => {
   // 信令服务请求及非 GET 请求不进入静态缓存。
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
+  // 本机热更新时始终使用开发服务的最新文件。
+  if (['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) && url.pathname.includes('/metro_wander/')) return;
   // 首次配置 Worker 地址后即可生效，不被离线缓存中的空配置覆盖。
   if (url.pathname.endsWith('/metro_wander/room_config.mjs')) {
     event.respondWith(fetch(event.request, { cache: 'no-store' }));
@@ -81,8 +83,8 @@ self.addEventListener('fetch', event => {
           return response;
         }
         
-        // 否则发送网络请求
-        return fetch(event.request)
+        // 升级城市牌库后，不让浏览器的旧 HTTP 缓存再次填入新版本。
+        return fetch(event.request, url.pathname.includes('/metro_wander/') ? { cache: 'reload' } : {})
           .then(response => {
             // 检查是否收到有效响应
             if (!response || response.status !== 200 || response.type !== 'basic') {

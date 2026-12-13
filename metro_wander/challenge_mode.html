@@ -91,7 +91,7 @@
 <body>
   <div class="container">
     <header>
-      <h1>北京地铁漫游 - 挑战模式</h1>
+      <h1><span data-city-name>北京</span>地铁漫游 - 挑战模式</h1>
       <p>在限定时间内，找出尽可能多的从起点到终点的有效路线</p>
     </header>
 
@@ -156,10 +156,11 @@
     <div id="loading-indicator" style="display: none;">加载中...</div>
 
     <div class="back-button">
-      <button onclick="window.location.href='main.html'">返回主页</button>
+      <button id="back-to-lobby">返回主页</button>
     </div>
   </div>
 
-  <script type="module" src="challenge_mode.js"></script>
+  <script type="module" src="./solo_city.mjs"></script>
+  <script type="module" src="challenge_mode.js?v=cities"></script>
 </body>
 </html>

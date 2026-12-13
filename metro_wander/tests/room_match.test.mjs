@@ -94,3 +94,17 @@ test('裁判从持久化数据恢复追加阶段、牌堆和去重记录，继�
   assert.ok(restored.apply('host',{...cmd,id:'second',revision:restored.revision,cardId:1002}));
   assert.equal(restored.game.turn,'p1');assert.equal(restored.game.previous.name,'测试1');
 });
+
+test('三人局观战者离线不影响在途指令，上一轮行动不能在再次轮到同一人时执行', () => {
+  const {match:m, action} = setup(3);
+  m.game.hands.host = [{id:999,name:'终点',type:'station',lines:m.game.current.lines}];
+  assert.ok(action('host','play',999));
+  const cmd = {id:'in-flight',kind:'draw',revision:m.revision};
+  m.roster(m.members.map(p => ({...p, online:p.id !== 'host'})));
+  assert.ok(m.apply('p1',cmd));
+  assert.equal(m.game.turn, 'p2');
+  assert.ok(action('p2','draw'));
+  assert.equal(m.game.turn, 'p1');
+  assert.equal(m.apply('p1',{...cmd, id:'stale'}),false);
+  assert.equal(m.game.hands.p1.length,9);
+});

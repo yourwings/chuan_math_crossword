@@ -1,10 +1,10 @@
-// 北京地铁漫游游戏 - 主入口文件
+// 地铁漫游游戏 - 主入口文件
 
 // 导入模块
-import { metroData } from './metro_data.js';
-import { initSoloExploration, useHint, startGame as startSoloGame, nextQuestion } from './solo_exploration.js';
-import { initSoloExplorationCreator, useCreatorHint, startGame as startCreatorGame } from './solo_exploration_creator.js';
-import { initChallengeMode } from './challenge_mode.js';
+import { metroData } from './metro_data.js?v=cities';
+import { initSoloExploration, useHint, startGame as startSoloGame, nextQuestion } from './solo_exploration.js?v=cities';
+import { initSoloExplorationCreator, useCreatorHint, startGame as startCreatorGame } from './solo_exploration_creator.js?v=cities';
+import { initChallengeMode } from './challenge_mode.js?v=cities';
 import { displayDebugInfo } from './debug-info.js';
 
 // 将关键函数暴露给全局，以便在HTML中直接调用
@@ -189,7 +189,7 @@ function initGameMode(gameMode) {
       break;
     case 'challenge-mode':
       // 跳转到挑战模式页面
-      window.location.href = 'challenge_mode.html';
+      window.location.href = 'challenge_mode.html' + window.location.search;
       break;
     default:
       console.error('未知的游戏模式:', gameMode);

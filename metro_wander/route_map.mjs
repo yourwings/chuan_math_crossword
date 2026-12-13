@@ -1,13 +1,21 @@
-import { network } from './data/beijing-network.mjs';
+import { network as beijing } from './data/beijing-network.mjs';
+import { network as chengdu } from './data/chengdu-network.mjs';
+import { cityName, selectedCity, showCity } from './city.mjs';
 import { findRoute, pointAlong } from './route_geometry.mjs';
 const NS='http://www.w3.org/2000/svg';
 function svg(tag,attrs={}) { const el=document.createElementNS(NS,tag); for(const [k,v] of Object.entries(attrs)) el.setAttribute(k,v); return el; }
-export function createRouteMap() {
+export function createRouteMap(city = selectedCity) {
+  const network = city === 'chengdu' ? chengdu : beijing;
+  const name = cityName(city);
+  showCity(city);
+  document.querySelector('.map-kicker').textContent = city.toUpperCase() + ' METRO';
+  document.querySelector('.map-panel').setAttribute('aria-label', name + '地铁线路图');
+  document.querySelector('.map-note-data').textContent = ' · ' + network.retrieved + ' 数据快照。' + network.note;
   const host=document.getElementById('network-map');
   if (!host) return null;
-  const canvas=svg('svg', {role:'img','aria-label':'北京地铁线网，可缩放和拖动查看'});
+  const canvas=svg('svg', {role:'img','aria-label':name+'地铁线网，可缩放和拖动查看'});
   const base=svg('g'),labels=svg('g',{class:'map-labels'}),overlay=svg('g'),selectionLayer=svg('g',{'data-layer':'selection'});
-  canvas.append(base,labels,overlay,selectionLayer);host.append(canvas);
+  canvas.append(base,labels,overlay,selectionLayer);host.replaceChildren(canvas);
   const stationMap=new Map();
   for(const line of network.lines) {
     base.append(svg('polyline',{points:line.points.map(p=>p.join(',')).join(' '),fill:'none',stroke:line.color,'stroke-width':6,'stroke-linejoin':'round','stroke-linecap':'round'}));
@@ -123,5 +131,6 @@ export function createRouteMap() {
   for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,()=>{drag=null;});
   canvas.addEventListener('wheel',e=>{if(!e.ctrlKey)return;e.preventDefault();zoom(e.deltaY>0?1.1:.9);},{passive:false});
   setView(full);
-  return {locate,animate,cancel,preview,clearPreview};
+  const colors = Object.fromEntries(network.lines.map(line => [line.id, line.color]));
+  return {city,colors,locate,animate,cancel,preview,clearPreview};
 }

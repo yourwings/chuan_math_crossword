@@ -5,11 +5,11 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { RoomMatch } from '../room_match.mjs';
 import { metroData } from '../metro_data.js';
-import { network } from '../data/beijing-network.mjs';
+import { selectedCity, withCity } from '../city.mjs';
 const source=readFileSync(new URL('../room_battle.mjs',import.meta.url),'utf8').replace(/^import .*;\n/gm,'');
 const html=readFileSync(new URL('../room_battle.html',import.meta.url),'utf8');
 const flush=async()=>{for(let i=0;i<80;i++)await Promise.resolve();};
-function setup() {
+function setup(names = []) {
   let seq=0;const links=[];const newId=()=>String(++seq).padStart(32,'0');
   const match=new RoomMatch(metroData.stations,'p0');
   function publish(sender,cmd,rejected=false) {
@@ -67,7 +67,7 @@ function setup() {
     const nodes=new Map([...html.matchAll(/id="([^"]+)"/g)].map(([,id])=>[id,new Element()]));
     const timeouts=new Map();let timer=0;const panel=new Element();
     const map={moves:[],previews:[],animate(m){this.moves.push(m);return this.wait||null;},locate(){},clearPreview(){},preview(n){this.previews.push(n);},hold(){this.wait=new Promise(r=>this.finish=r);}};
-    const context=vm.createContext({RoomLink:Link,newId,network,SIGNAL_URL:'https://example.workers.dev',toCanvas:()=>Promise.resolve(),createRouteMap:()=>map,URL,URLSearchParams,
+    const context=vm.createContext({RoomLink:Link,newId,selectedCity,withCity,SIGNAL_URL:'https://example.workers.dev',toCanvas:()=>Promise.resolve(),createRouteMap:()=>map,URL,URLSearchParams,
       location:{hostname:'example.github.io',href:'https://example.github.io/project/metro_wander/room_battle.html',hash:''},
       document:{getElementById:id=>nodes.get(id),createElement:()=>new Element(),querySelector:()=>panel,addEventListener(){}},window:{addEventListener(){}},navigator:{},
       setTimeout:fn=>{timeouts.set(++timer,fn);return timer;},clearTimeout:id=>timeouts.delete(id),console});
@@ -75,7 +75,7 @@ function setup() {
     return{nodes,map,timeouts,run:c=>vm.runInContext(c,context),click:id=>nodes.get(id).click()};
   }
   const pages=[];
-  async function connect(n=5){for(let i=0;i<n;i++){const p=page();pages.push(p);p.nodes.get('family-passcode').value='test-family';p.nodes.get('player-name').value=`朋友${i}`;p.nodes.get('room-code').value='123456';await p.click(i?'join-room':'create-room');await flush();}}
+  async function connect(n=5){for(let i=0;i<n;i++){const p=page();pages.push(p);p.nodes.get('family-passcode').value='test-family';p.nodes.get('player-name').value=names[i] ?? `朋友${i}`;p.nodes.get('room-code').value='123456';await p.click(i?'join-room':'create-room');await flush();}}
   async function start(n=5){await connect(n);for(const p of pages){p.click('ready-button');await flush();}pages[0].click('start-button');await flush();}
   return{pages,links,connect,start,match,setHand};
 }
@@ -217,4 +217,47 @@ test('房主离线后客人可继续，轮到房主时自动暂停并保留座�
   s.links[0].restore();await flush();
   assert.equal(host.run('active()'),true);
   assert.equal(host.run('state.game.counts.p1'),9);
+});
+
+
+test('三人局第一名观战，重名玩家可区分，摸牌换人不被上一段动画锁住，末名自动结算', async () => {
+  const s = setup(['小川','朋友','朋友']);
+  await s.start(3);
+  const [winner, second, third] = s.pages;
+  s.setHand('p2', [{id:900, name:'末站'}]);
+  s.setHand('p0', [{id:901, name:'首站'}]);
+  await flush();
+  third.map.hold();
+  winner.nodes.get('player-hand').children[0].click();
+  winner.click('play-metro-btn');
+  await flush();
+  assert.equal(winner.nodes.get('hand-section').hidden, true);
+  assert.match(winner.nodes.get('game-message').textContent, /第 1 名.*观战/);
+  assert.match(winner.nodes.get('selection-help').textContent, /还剩 2 人.*朋友（2号）/);
+  assert.match(third.nodes.get('current-turn').textContent, /朋友（2号）/);
+  for (const p of s.pages) {
+    assert.equal(p.nodes.get('action-dock').hidden, p !== second);
+    assert.equal(p.nodes.get('ready-panel').hidden, true);
+    assert.equal(p.nodes.get('game-result').open, false);
+  }
+  second.click('draw-card-btn');
+  await flush();
+  assert.equal(third.run('active()'), true);
+  assert.match(second.nodes.get('current-turn').textContent, /朋友（3号）/);
+  third.map.finish();
+  third.map.wait = null;
+  await flush();
+  third.nodes.get('player-hand').children[0].click();
+  third.click('play-metro-btn');
+  await flush();
+  for (const p of s.pages) {
+    assert.equal(p.nodes.get('game-result').open, true);
+    assert.equal(p.run('state.game.turn'), null);
+    assert.equal(p.run('state.game.rankings.join()'), 'p0,p2,p1');
+    assert.equal(p.nodes.get('action-dock').hidden, true);
+    p.nodes.get('game-result').children.at(-1).click();
+  }
+  second.click('ready-button');
+  await flush();
+  assert.match(winner.nodes.get('members').children[1].children[0].textContent, /第3名.*已准备/);
 });

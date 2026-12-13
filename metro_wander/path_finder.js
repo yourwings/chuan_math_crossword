@@ -1,7 +1,7 @@
 // 路径查找算法模块
 // 优化的路径搜索算法，优先考虑换乘站作为搜索节点
 
-import { metroData, getConnectedStations } from './metro_data.js';
+import { metroData, getConnectedStations } from './metro_data.js?v=cities';
 
 // 创建全局PathFinder对象，用于调试信息收集
 class PathFinder {
@@ -131,6 +131,7 @@ async function findPath(start, end, maxLength, minLength = 1, isCreatorMode = fa
       console.log(`搜索限制: 最大队列长度=${MAX_QUEUE_SIZE}, 最大搜索时间=${MAX_SEARCH_TIME}ms`);
       
       // 优化：预先计算所有站点的连接关系，避免重复查询
+      const transfers = new Set(metroData.stations.filter(s => s.lines.length > 1).map(s => s.name));
       const stationConnections = {};
       metroData.stations.forEach(station => {
         stationConnections[station.name] = getConnectedStations(station.name);
@@ -147,7 +148,7 @@ async function findPath(start, end, maxLength, minLength = 1, isCreatorMode = fa
       }
       
       // 优化：设置最大路径数量
-      const MAX_VALID_PATHS = isCreatorMode ? 10 : 20;
+      const MAX_VALID_PATHS = isCreatorMode ? 1 : 20;
       console.log(`最大有效路径数量: ${MAX_VALID_PATHS}`);
       
       // 创建搜索统计信息
@@ -304,8 +305,9 @@ async function findPath(start, end, maxLength, minLength = 1, isCreatorMode = fa
           return 0;
         });
         
-        // 增加分支数量，但确保不会超过实际邻居数量
-        const limitedNeighbors = sortedNeighbors.slice(0, Math.min(MAX_BRANCHES, sortedNeighbors.length));
+        // 长线路的普通终点（如熊猫大道）容易被截掉；所有换乘站和终点必须可达。
+        const limitedNeighbors = sortedNeighbors.filter((name, index) =>
+          name === end || transfers.has(name) || (!isCreatorMode && index < MAX_BRANCHES));
         
         // 如果当前路径长度已经接近最大长度，且邻居中有终点站相关线路的站点，优先考虑这些站点
         if (currentDepth >= maxLength * 0.7 && endStationObj) {
@@ -345,11 +347,11 @@ async function findPath(start, end, maxLength, minLength = 1, isCreatorMode = fa
             
             // 如果是换乘站，优先处理（放在队列前面）
             const neighborStation = metroData.stations.find(s => s.name === neighbor);
-            if (neighborStation && neighborStation.istransfer === 1) {
+            if (!isCreatorMode && neighborStation && neighborStation.istransfer === 1) {
               // 将换乘站路径放在队列前面，但在终点站之后
               queue.splice(0, 0, [...path, neighbor]);
             } else {
-              // 非换乘站正常添加到队列末尾
+              // 出题模式按层搜索，优先给出换乘次数少的路线。
               queue.push([...path, neighbor]);
             }
           }

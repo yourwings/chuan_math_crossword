@@ -1,12 +1,11 @@
+import { selectedCity } from './city.mjs';
 import { LanMatch } from './lan_match.mjs';
 import { LanPeer, newId, readSignal } from './lan_peer.mjs';
-import { metroData } from './metro_data.js';
-import { network } from './data/beijing-network.mjs';
-import { createRouteMap } from './route_map.mjs';
+import { metroData } from './metro_data.js?v=cities';
+import { createRouteMap } from './route_map.mjs?v=cities';
 
 const $ = id => document.getElementById(id);
-const map = createRouteMap();
-const colors = Object.fromEntries(network.lines.map(l => [l.id, l.color]));
+let map = createRouteMap();
 let peer = null, host = false, match = null, state = null, selected = null;
 let online = false, pending = false, animating = false, lastHeard = 0, pairing = false;
 let queue = Promise.resolve(), generation = 0, received = -1, resultRound = -1, pendingTimer = null;
@@ -50,7 +49,7 @@ function makePeer() {
 function publish(rejected = false) {
   if (!match) return;
   receiveState(match.snapshot('player'));
-  peer?.send({ ...match.snapshot('ai'), rejected });
+  peer?.send({ ...match.snapshot('ai'), city: selectedCity, rejected });
 }
 function handleMessage(message) {
   if (!message || typeof message !== 'object') return;
@@ -67,6 +66,8 @@ function handleMessage(message) {
       publish(!accepted);
     }
   } else if (message.type === 'state' && message.self === 'ai') {
+    const city = message.city === 'chengdu' ? 'chengdu' : 'beijing';
+    if (map?.city !== city) map = createRouteMap(city);
     receiveState(message);
     if (message.rejected) status('操作未执行，已同步最新局面，请重新选择');
   }
@@ -114,13 +115,13 @@ function command(kind, cardId) {
   else if (!peer.send({ type: 'command', command: cmd })) disconnect('发送失败，等待重新连接');
 }
 function lineName(id) {
-  return typeof id === 'number' ? `${id}号线` : ({sdjc:'首都机场线',dxjc:'大兴机场线',cp:'昌平线',yz:'亦庄线',fs:'房山线',xj:'西郊线',yf:'燕房线',S1:'S1线'})[id] || id;
+  return typeof id === 'number' ? `${id}号线` : ({sdjc:'首都机场线',dxjc:'大兴机场线',cp:'昌平线',yz:'亦庄线',fs:'房山线',xj:'西郊线',yf:'燕房线',S1:'S1线',S3:'S3资阳线'})[id] || id;
 }
 function lines(container, values = []) {
   container.replaceChildren();
   for (const id of values) {
     const tag = document.createElement('span'); tag.className = 'line-tag';
-    const dot = document.createElement('span'); dot.className = 'line-dot'; dot.style.backgroundColor = colors[id] || '#777';
+    const dot = document.createElement('span'); dot.className = 'line-dot'; dot.style.backgroundColor = map?.colors?.[id] || '#777';
     const label = document.createElement('span'); label.textContent = lineName(id);
     tag.append(dot, label); container.append(tag);
   }

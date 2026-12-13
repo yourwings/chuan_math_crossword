@@ -361,8 +361,8 @@
 <body>
   <div class="container">
     <header>
-      <h1>北京地铁漫游游戏 - 单人漫游出题版</h1>
-      <p>自由选择起点站和终点站，探索北京地铁网络！</p>
+      <h1><span data-city-name>北京</span>地铁漫游游戏 - 单人漫游出题版</h1>
+      <p>自由选择起点站和终点站，探索<span data-city-name>北京</span>地铁网络！</p>
     </header>
     
     <div class="game-info">
@@ -405,7 +405,7 @@
       <div class="station-selection-ui">
         <div class="selection-header">单人漫游（出题版）</div>
         <div style="text-align: center; margin-bottom: 15px;">
-          <a href="main.html" style="color: #0078d7; text-decoration: none; font-size: 16px;">返回主入口</a>
+          <a data-city-link href="main.html" style="color: #0078d7; text-decoration: none; font-size: 16px;">返回主入口</a>
         </div>
         <div class="selection-instruction">请选择起点站和终点站</div>
         
@@ -462,8 +462,9 @@
     <div id="loading-indicator">加载中...</div>
   </div>
   
+  <script type="module" src="./solo_city.mjs"></script>
   <script type="module">
-    import { initSoloExplorationCreator, useCreatorHint } from './solo_exploration_creator.js';
+    import { initSoloExplorationCreator, useCreatorHint } from './solo_exploration_creator.js?v=cities';
     
     // 全局函数定义
     window.initGame = function() {

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { LanMatch } from '../lan_match.mjs';
 import { readSignal } from '../lan_peer.mjs';
 import { metroData } from '../metro_data.js';
-import { network } from '../data/beijing-network.mjs';
+import { selectedCity, withCity } from '../city.mjs';
 const source=readFileSync(new URL('../lan_battle.mjs',import.meta.url),'utf8').replace(/^import .*;\n/gm,'');
 const html=readFileSync(new URL('../lan_battle.html',import.meta.url),'utf8');
 const flush=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
@@ -32,7 +32,7 @@ function pairSetup() {
     for(const [,id] of html.matchAll(/id="([^"]+)"/g))nodes.set(id,new Element());
     const panel=new Element();const timeouts=new Map();let timer=0;
     const map={moves:[],locates:[],previews:[],animate(m){this.moves.push(m);return this.wait || null;},locate(n){this.locates.push(n);},preview(n){this.previews.push(n);},clearPreview(){},cancel(){this.finish?.();this.wait=null;},hold(){this.wait=new Promise(r=>this.finish=r);}};
-    const context=vm.createContext({LanMatch,LanPeer:Peer,readSignal,newId,metroData,network,createRouteMap:()=>map,
+    const context=vm.createContext({LanMatch,LanPeer:Peer,readSignal,newId,metroData,selectedCity,createRouteMap:()=>map,
       document:{getElementById:id=>nodes.get(id),createElement:()=>new Element(),querySelector:()=>panel,addEventListener(){}},window:{addEventListener(){}},
       setTimeout:fn=>{timeouts.set(++timer,fn);return timer;},clearTimeout:id=>timeouts.delete(id),setInterval(){},console});
     vm.runInContext(source,context);

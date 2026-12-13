@@ -7,19 +7,19 @@
   <title>小川地铁漫游 · 朋友对战 · 2–5 人</title>
   <link rel="stylesheet" href="ai_battle.css">
   <link rel="stylesheet" href="lan_battle.css">
-  <link rel="stylesheet" href="room_battle.css">
+  <link rel="stylesheet" href="room_battle.css?v=rankings">
 </head>
 <body>
   <main class="game-container">
     <header class="page-header">
-      <a class="home-link" href="main.html" aria-label="返回游戏主页">⌂ <span>游戏大厅</span></a>
+      <a class="home-link" data-city-link href="main.html" aria-label="返回游戏主页">⌂ <span>游戏大厅</span></a>
       <h1>小川地铁漫游</h1>
       <span class="turn-pill">2–5 人对战</span>
     </header>
 
     <section class="connection-panel" aria-label="朋友房间">
       <div id="room-entry">
-        <h2>和家人一起漫游</h2><p>2–5 人在线对战 · 不同 Wi-Fi / 手机流量也能加入</p>
+        <h2><span data-city-name>北京</span>地铁 · 朋友对战</h2><p>2–5 人在线对战 · 不同 Wi-Fi / 手机流量也能加入</p>
         <div class="entry-fields"><label>你的昵称<input id="player-name" maxlength="16" placeholder="输入昵称" autocomplete="nickname"></label>
         <label>朋友的房间码<input id="room-code" maxlength="6" inputmode="numeric" pattern="[0-9]{6}" placeholder="6 位数字" autocomplete="off"></label></div>
         <label>家庭口令<input id="family-passcode" type="password" maxlength="128" placeholder="向家人询问口令" autocomplete="current-password" aria-describedby="passcode-help"></label>
@@ -29,7 +29,7 @@
       </div>
       <p id="connection-status" role="status" aria-live="polite">无需注册 · 在原标签页刷新可续玩</p>
       <div id="room-lobby" hidden>
-        <div class="room-heading"><strong>房间 <span id="invite-code"></span></strong><span id="room-size"></span><button id="retry-link" class="quiet-button">重新连接</button>
+        <div class="room-heading"><strong><span data-city-name>北京</span> · 房间 <span id="invite-code"></span></strong><span id="room-size"></span><button id="retry-link" class="quiet-button">重新连接</button>
           <button id="network-info" class="quiet-button" aria-expanded="false" aria-controls="network-details">连接详情</button>
         </div>
         <p id="network-details" hidden></p>
@@ -37,13 +37,13 @@
         <details id="invite-panel"><summary>邀请家人 · 扫码或分享链接</summary><div class="invite-content"><canvas id="invite-qr" aria-label="扫码加入此房间"></canvas><div><p>家人扫码后填写昵称和家庭口令即可加入。</p><input id="invite-url" readonly aria-label="邀请链接"><button id="copy-invite" class="quiet-button">复制邀请链接</button></div></div></details>
         <div id="ready-panel"><p id="ready-status"></p><button id="ready-button" class="action-button primary">准备开始</button><button id="start-button" class="action-button secondary" hidden>开始游戏</button></div>
       </div>
-      <details class="connection-tips"><summary>连接说明</summary><p>所有玩家需要联网。支持不同 Wi-Fi 和手机流量，输入房间码或扫码即可加入。</p><p>对局自动保存，房主和家人都可在原标签页刷新续玩。有人断线后，其他玩家最多可继续 30 秒；轮到离线玩家时暂停，重连后接着玩，不自动判负。已完成排名的玩家不影响其余人。房间 12 小时后到期。</p><p>加入还需要家庭口令；二维码和邀请链接不含口令或身份凭据，请只分享给家人。<a href="lan_battle.html">手动双人局域网直连</a></p></details>
+      <details class="connection-tips"><summary>连接说明</summary><p>所有玩家需要联网。支持不同 Wi-Fi 和手机流量，输入房间码或扫码即可加入。</p><p>对局自动保存，房主和家人都可在原标签页刷新续玩。有人断线后，其他玩家最多可继续 30 秒；轮到离线玩家时暂停，重连后接着玩，不自动判负。已完成排名的玩家不影响其余人。房间 12 小时后到期。</p><p>加入还需要家庭口令；二维码和邀请链接不含口令或身份凭据，请只分享给家人。<a data-city-link href="lan_battle.html">手动双人局域网直连</a></p></details>
     </section>
     <section id="battle-area" hidden>
     <div class="battle-layout">
     <div class="play-column">
     <section class="trip-board" aria-label="我们的旅程">
-      <div class="board-top"><span class="trip-label">BEIJING / 地铁接龙</span><span id="current-turn" class="turn-pill"></span></div>
+      <div class="board-top"><span class="trip-label"><span data-city-name>北京</span> / 地铁接龙</span><span id="current-turn" class="turn-pill"></span></div>
       <div class="journey">
         <div class="previous-stop"><span class="eyebrow">上一站</span><strong id="previous-name">暂无上一站</strong><div id="previous-lines" class="station-lines"></div><span class="small-note" id="previous-help">先坐一次地铁吧</span></div>
         <div class="track" aria-hidden="true"><span>→</span></div>
@@ -56,11 +56,11 @@
       
       <div class="coach-copy"><strong id="game-message" role="status" aria-live="polite"></strong><p id="selection-help"></p><p id="last-action" class="last-action" aria-live="polite"></p></div>
     </section>
-    <section class="hand-section" aria-label="你的车票">
+    <section class="hand-section" id="hand-section" aria-label="你的车票">
       <div class="section-heading"><h2>我的手牌</h2><span id="hand-hint">✓ 可出牌</span></div>
       <div class="player-hand" id="player-hand"></div>
     </section>
-    <div class="action-dock">
+    <div class="action-dock" id="action-dock">
       <div class="action-buttons" aria-label="乘车操作">
         <button id="play-metro-btn" class="action-button primary" hidden>确认出牌</button>
         <button id="end-turn-btn" class="action-button secondary" hidden>结束回合</button>
@@ -72,12 +72,12 @@
     <dialog class="game-result" id="game-result" aria-label="对局结果" hidden></dialog>
     </div>
     <aside class="map-panel" aria-label="北京地铁线路图">
-      <div class="map-header"><div><span class="map-kicker">BEIJING METRO</span><h2>北京地铁线路图</h2></div><span class="map-live">对局路线</span></div>
+      <div class="map-header"><div><span class="map-kicker">BEIJING METRO</span><h2><span data-city-name>北京</span>地铁线路图</h2></div><span class="map-live">对局路线</span></div>
       <p id="route-caption" role="status" aria-live="polite">准备出发</p>
       <div id="network-map"></div>
       <div class="map-controls"><button id="map-zoom-in" aria-label="放大地图">＋</button><button id="map-zoom-out" aria-label="缩小地图">−</button><button id="map-overview">全线网</button><button id="map-locate">当前位置</button><button id="map-replay">重播路线</button></div>
       <p class="map-note">实线：地铁线路 · 虚线：出租车 / 公交游戏移动示意<br>拖动地图平移，使用 ＋ / − 缩放。地铁移动沿线路显示。</p>
-      <details class="map-source"><summary>数据来源与范围</summary><p><a href="https://map.amap.com/subway/index.html" target="_blank" rel="noopener noreferrer">高德地图地铁线网</a> · 2026-12-02 数据快照。线路示意坐标，非地理比例；不含亦庄 T1，不代表实时运营信息。游戏站牌沿用项目现有规则。</p></details>
+      <details class="map-source"><summary>数据来源与范围</summary><p><a href="https://map.amap.com/subway/index.html" target="_blank" rel="noopener noreferrer">高德地图地铁线网</a><span class="map-note-data"></span></p></details>
     </aside>
     </div>
     <details class="grownup-panel">
@@ -96,6 +96,6 @@
     </details>
     </section>
   </main>
-  <script type="module" src="room_battle.mjs"></script>
+  <script type="module" src="room_battle.mjs?v=rankings"></script>
 </body>
 </html>

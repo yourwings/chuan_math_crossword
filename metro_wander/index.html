@@ -378,8 +378,8 @@
 <body>
   <div class="container">
     <header>
-      <h1>北京地铁漫游游戏</h1>
-      <p>探索北京地铁网络，找出从起点站到终点站的最佳路线！</p>
+      <h1><span data-city-name>北京</span>地铁漫游游戏</h1>
+      <p>探索<span data-city-name>北京</span>地铁网络，找出从起点站到终点站的最佳路线！</p>
     </header>
     
     <div class="game-info">
@@ -388,7 +388,7 @@
     </div>
     
     <div style="text-align: center; margin-bottom: 15px;">
-        <a href="main.html" style="color: #0078d7; text-decoration: none; font-size: 16px;">返回主入口</a>
+        <a data-city-link href="main.html" style="color: #0078d7; text-decoration: none; font-size: 16px;">返回主入口</a>
       </div>
       
       <div class="game-controls">
@@ -474,6 +474,7 @@
   <div id="debug-panel"><pre></pre></div>
   
   <!-- 导入JavaScript模块 -->
-  <script type="module" src="./index.js"></script>
+  <script type="module" src="./solo_city.mjs"></script>
+  <script type="module" src="./index.js?v=cities"></script>
 </body>
 </html>

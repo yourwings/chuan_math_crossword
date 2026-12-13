@@ -1,9 +1,6 @@
-import { network } from './data/beijing-network.mjs';
-import { createRouteMap } from './route_map.mjs';
-import { metroData } from './metro_data.js';
+import { createRouteMap } from './route_map.mjs?v=cities';
+import { metroData } from './metro_data.js?v=cities';
 import { BattleGame, createDeck, CARD_TYPE } from './battle_engine.mjs';
-
-const LINE_COLORS = Object.fromEntries(network.lines.map(line => [line.id, line.color]));
 
 const $ = id => document.getElementById(id);
 const buttons = { station: $('play-metro-btn'), taxi: $('play-taxi-btn'), bus: $('play-bus-btn') };
@@ -263,14 +260,14 @@ debugButton.addEventListener('click', () => {
 initializeGame();
 
 function lineName(line) {
-  return typeof line === 'number' ? `${line}号线` : ({ S1:'S1线', sdjc:'首都机场线', dxjc:'大兴机场线', cp:'昌平线', yz:'亦庄线', fs:'房山线', xj:'西郊线', yf:'燕房线', yzt1:'亦庄T1线' })[line] || String(line);
+  return typeof line === 'number' ? `${line}号线` : ({ S3:'S3资阳线', S1:'S1线', sdjc:'首都机场线', dxjc:'大兴机场线', cp:'昌平线', yz:'亦庄线', fs:'房山线', xj:'西郊线', yf:'燕房线', yzt1:'亦庄T1线' })[line] || String(line);
 }
 function appendLines(container, lines, highlight = false) {
   for (const line of lines) {
     const tag = document.createElement('span'); tag.className = 'line-tag';
     if (highlight && game.current.lines.includes(line)) tag.classList.add('matched');
     const dot = document.createElement('span'); dot.className = 'line-dot';
-    dot.style.backgroundColor = LINE_COLORS[line] || '#777';
+    dot.style.backgroundColor = routeMap?.colors?.[line] || '#777';
     dot.setAttribute('aria-hidden', 'true');
     const label = document.createElement('span'); label.textContent = lineName(line);
     tag.appendChild(dot); tag.appendChild(label); container.appendChild(tag);

@@ -1,6 +1,6 @@
 // 每个房间由独立的 Durable Object 串行裁决。浏览器只能提交自己的操作。
 import { RoomMatch } from '../../metro_wander/room_match.mjs';
-import { metroData } from '../../metro_wander/metro_data.js';
+import { getMetroData } from '../../metro_wander/metro_data.js';
 const PROTOCOL = 3;
 const json = (value, status = 200) => Response.json(value, { status });
 const id = () => crypto.randomUUID();
@@ -57,6 +57,9 @@ export default {
       if (create || join) {
         input = await body(request);
         if (input?.protocol !== PROTOCOL) return new Response(JSON.stringify({ error: '游戏已更新，请刷新网页后重试。' }), { status: 426, headers: { ...cors, 'Content-Type': 'application/json' } });
+        if (input.city !== undefined && !['beijing', 'chengdu'].includes(input.city)) {
+          return new Response(JSON.stringify({ error: '不支持这个城市，请重新选择。' }), { status: 400, headers: { ...cors, 'Content-Type': 'application/json' } });
+        }
         const secret = env.FAMILY_PASSCODE;
         if (!configured(env)) {
           return new Response(JSON.stringify({ error: '家庭口令尚未配置，请维护者运行 npm run setup:online 完成设置。' }), { status: 503, headers: { ...cors, 'Content-Type': 'application/json' } });
@@ -69,14 +72,14 @@ export default {
         for (let attempt = 0; attempt < 5; attempt++) {
           const code = String(100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000);
           const room = env.ROOMS.get(env.ROOMS.idFromName(`room:${code}`));
-          response = await room.fetch('https://room/create', { method: 'POST', body: JSON.stringify({ code, name: label(input.name) }) });
+          response = await room.fetch('https://room/create', { method: 'POST', body: JSON.stringify({ code, name: label(input.name), city: input.city || 'beijing' }) });
           if (response.status !== 409) break;
         }
       } else {
         const room = env.ROOMS.get(env.ROOMS.idFromName(`room:${path[1]}`));
         const target = new URL(`https://room/${path[2]}`); target.search = url.search;
         // 家庭口令只在入口校验，不转存到房间或透传给其他玩家。
-        response = await room.fetch(join ? new Request(target, { method: 'POST', body: JSON.stringify({ name: input.name, id: input.id, token: input.token, resume: input.resume === true }) }) : new Request(target, request));
+        response = await room.fetch(join ? new Request(target, { method: 'POST', body: JSON.stringify({ city: input.city, name: input.name, id: input.id, token: input.token, resume: input.resume === true }) }) : new Request(target, request));
       }
     } catch { response = json({ error: '请求格式错误或服务暂不可用' }, 400); }
     if (response.status === 101) return response;
@@ -104,22 +107,25 @@ export class SignalRoom {
       if (url.pathname === '/create') {
         if (room) return json({ error: '房间码已占用' }, 409);
         const input = await body(request), host = { id: id(), token: id(), name: label(input.name) };
-        room = { protocol: PROTOCOL, code: input.code, host: host.id, members: [host], locked: false, expires: Date.now() + TTL };
+        room = { protocol: PROTOCOL, city: input.city, code: input.code, host: host.id, members: [host], locked: false, expires: Date.now() + TTL };
         await this.ctx.storage.put('room', room); await this.ctx.storage.setAlarm(room.expires);
-        return json({ protocol: PROTOCOL, code: room.code, id: host.id, token: host.token, host: host.id });
+        return json({ protocol: PROTOCOL, city: room.city, code: room.code, id: host.id, token: host.token, host: host.id });
       }
       if (!room) return json({ error: '房间不存在或已过期' }, 404);
       if (room.protocol !== PROTOCOL) return json({ error: '这是旧版房间，请房主刷新网页并创建新房间。' }, 409);
+      // 旧版房间没有城市字段，继续沿用原来的北京牌库。
+      room.city ??= 'beijing';
       if (url.pathname === '/join') {
         const input = await body(request);
+        if (room.city === 'chengdu' && !input.city) return json({ error: '这是成都地铁房间，请刷新网页更新后再加入。' }, 426);
         const existing = room.members.find(m => m.id === input.id && m.token === input.token);
-        if (existing) return json({ protocol: PROTOCOL, code: room.code, id: existing.id, token: existing.token, host: room.host });
+        if (existing) return json({ protocol: PROTOCOL, city: room.city, code: room.code, id: existing.id, token: existing.token, host: room.host });
         if (input.resume) return json({ error: '原座位已失效，请重新加入房间。' }, 409);
         if (room.locked) return json({ error: '本房间已开局，请等待房主创建新房间' }, 409);
         if (room.members.length >= 5) return json({ error: '房间已满（最多 5 人）' }, 409);
         const member = { id: id(), token: id(), name: label(input.name) };room.members.push(member);
         await this.update(room);
-        return json({ protocol: PROTOCOL, code: room.code, id: member.id, token: member.token, host: room.host });
+        return json({ protocol: PROTOCOL, city: room.city, code: room.code, id: member.id, token: member.token, host: room.host });
       }
       if (url.pathname === '/socket') {
         const member = room.members.find(m => m.id === url.searchParams.get('id') && m.token === url.searchParams.get('token'));
@@ -147,7 +153,7 @@ export class SignalRoom {
     }
     const actor = requester?.deserializeAttachment()?.id;
     if (requester && online.get(actor) !== requester) return;
-    const match = RoomMatch.restore(metroData.stations, room.host, room.match);
+    const match = RoomMatch.restore(getMetroData(room.city).stations, room.host, room.match);
     const previousDeadline = match.nextDeadline;
     const removing = message?.type === 'remove' && actor === room.host && !room.locked && message.id !== actor;
     if (removing) {
