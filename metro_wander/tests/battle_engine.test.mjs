@@ -21,11 +21,11 @@ test('先发两组8张；起点功能牌按翻出顺序放入牌底', () => {
   assert.equal(g.current, start);
   assert.deepEqual(g.deck, [next, taxi, bus]);
 });
-test('真实数据牌组无重复站名，北京配23张出租车和5张公交，实体ID唯一', () => {
-  const deck = createDeck(metroData.stations);
+for (const city of ['beijing', 'chengdu']) test(city + '：站牌不重复，9 张出租车和 5 张公交，实体 ID 唯一', () => {
+  const deck = createDeck(getMetroData(city).stations);
   const names = deck.filter(c => c.type === 'station').map(c => c.name);
   assert.equal(new Set(names).size, names.length);
-  assert.equal(deck.filter(c => c.type === 'taxi').length, 23);
+  assert.equal(deck.filter(c => c.type === 'taxi').length, 9);
   assert.equal(deck.filter(c => c.type === 'bus').length, 5);
   assert.equal(new Set(deck.map(c => c.id)).size, deck.length);
 });
@@ -191,5 +191,30 @@ test('开局集中线路不会固定排除冷门站，两个城市每张站牌�
       for (const c of Object.values(g.hands).flat()) unseen.delete(c.name);
     }
     assert.deepEqual([...unseen], [], city);
+  }
+});
+
+test('2–5 人开局每人最多一张出租车、至少五张换乘站，换下的实体牌仍在牌堆', () => {
+  for (const city of ['beijing', 'chengdu']) {
+    const deck = createDeck(getMetroData(city).stations);
+    for (let seats = 2; seats <= 5; seats++) {
+      const players = Array.from({ length: seats }, (_, i) => 'p' + i);
+      for (let seed = 1; seed <= 100; seed++) {
+        let state = seed;
+        const random = () => ((state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 2 ** 32);
+        const g = new BattleGame(deck, { players, random });
+        const hands = Object.values(g.hands);
+        for (const hand of hands) {
+          assert.equal(hand.length, 8);
+          assert.ok(hand.filter(c => c.type === 'taxi').length <= 1);
+          assert.ok(hand.filter(c => c.type === 'station' && c.lines.length > 1).length >= 5);
+        }
+        assert.equal(g.current.type, 'station');
+        const all = [...hands.flat(), g.current, ...g.deck];
+        assert.equal(all.length, deck.length);
+        assert.equal(new Set(all).size, deck.length);
+        assert.ok(all.every(c => deck[c.id] === c));
+      }
+    }
   }
 });

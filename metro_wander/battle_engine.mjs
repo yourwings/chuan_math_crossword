@@ -9,51 +9,103 @@ export function shuffle(cards, random = Math.random) {
   }
   return result;
 }
-export function createDeck(stations, taxiCount) {
+const HAND_SIZE = 8;
+const MIN_TRANSFERS = 5;
+const OPENING_RESERVE = 5; // 起点及开局摸牌
+
+export function createDeck(stations, taxiCount = 9) {
   const cards = stations.filter(s => s.cardmode === 1).map(s => ({
     type: 'station', name: s.name, lines: [...s.lines]
   }));
-  // 每五张站牌配一张出租车（北京 23、成都 21）；模拟器可指定对照组。
-  taxiCount ??= Math.round(cards.length / 5);
   for (const [type, name, count] of [['taxi', '出租车', taxiCount], ['bus', '公交车', 5]]) {
     for (let i = 0; i < count; i++) cards.push({ type, name });
   }
   return cards.map((card, id) => ({ ...card, id }));
 }
-// 开局随机选 5 条至少能接一次的线路，让同线站牌更容易相遇。
-// 在已洗匀的站牌中分组，保留组内随机顺序和所有功能牌的位置。回收弃牌仍普通洗牌。
-function shuffleOpening(cards, random) {
-  const deck = shuffle(cards, random);
-  const counts = new Map();
+// 先抽一条线路，再优先选与已选线路有共同换乘站的线路。
+// 按人数扩展到能覆盖起手、起点和几次摸牌，避免小局线路过散、大局后排拿不到同组站牌。
+function openingStations(cards, dealt, random) {
+  const routes = new Map();
   for (const card of cards) {
     if (card.type !== 'station') continue;
-    for (const id of card.lines) counts.set(id, (counts.get(id) || 0) + 1);
+    for (const id of card.lines) {
+      if (!routes.has(id)) routes.set(id, []);
+      routes.get(id).push(card);
+    }
   }
-  const routes = [...counts.keys()].filter(id => counts.get(id) >= 2);
-  if (routes.length <= 5) return deck;
-  const focus = new Set(shuffle(routes, random).slice(0, 5));
+  const remaining = shuffle([...routes.values()].filter(line => line.length >= 2), random);
+  const priority = new Set();
+  let selected = 0;
+  while (remaining.length && (selected < 2 || priority.size < dealt + OPENING_RESERVE)) {
+    const index = remaining.findIndex(line => line.some(card => priority.has(card)));
+    const [line] = remaining.splice(Math.max(0, index), 1);
+    for (const card of line) priority.add(card);
+    selected++;
+  }
+  return priority;
+}
+
+function shuffleOpening(cards, random, playerCount) {
+  const dealt = HAND_SIZE * playerCount;
+  const deck = shuffle(cards, random);
+  const priority = openingStations(cards, dealt, random);
   const first = [], rest = [];
   for (const card of deck) {
     if (card.type !== 'station') continue;
-    if (card.lines.some(id => focus.has(id))) first.push(card);
+    if (priority.has(card)) first.push(card);
     else rest.push(card);
   }
   const stations = first.concat(rest);
   let index = 0;
-  return deck.map(card => card.type === 'station' ? stations[index++] : card);
+  const ordered = deck.map(card => card.type === 'station' ? stations[index++] : card);
+
+  balanceHands(ordered, dealt, random);
+  return ordered;
 }
 
+// 只用未发的换乘站补起手，换下来的牌随机放回，避免后续连续摸到出租车。
+function balanceHands(ordered, dealt, random) {
+  const transfer = card => card.type === 'station' && card.lines.length > 1;
+  const returned = [];
+  let spareStations = ordered.slice(dealt).filter(c => c.type === 'station').length;
+  for (let start = 0; start < dealt; start += HAND_SIZE) {
+    const hand = ordered.slice(start, start + HAND_SIZE);
+    const replace = [], optional = [];
+    let hasTaxi = false;
+    hand.forEach((card, i) => {
+      if (card.type === 'taxi') {
+        if (hasTaxi) replace.push(start + i);
+        hasTaxi = true;
+      } else if (!transfer(card)) optional.push(start + i);
+    });
+    const missing = MIN_TRANSFERS - hand.filter(transfer).length - replace.length;
+    if (missing > 0) replace.push(...optional.slice(0, missing));
+    for (const i of replace) {
+      if (spareStations <= 1) break; // 留出起点
+      const next = ordered.findIndex((card, j) => j >= dealt && transfer(card));
+      if (next < 0) break;
+      returned.push(ordered[i]);
+      ordered[i] = ordered.splice(next, 1)[0];
+      spareStations--;
+    }
+  }
+  for (const card of returned) {
+    const spot = dealt + Math.floor(random() * (ordered.length - dealt + 1));
+    ordered.splice(spot, 0, card);
+  }
+  return ordered;
+}
 export class BattleGame {
   constructor(cards, { random = Math.random, shuffled = false, players = ['player', 'ai'] } = {}) {
     if (!Array.isArray(players) || players.length < 2 || players.length > 5 || new Set(players).size !== players.length || players.some(id => typeof id !== 'string' || !id)) throw new Error('需要 2–5 个不同的玩家座位');
-    if (cards.length < players.length * 8 + 1) throw new Error('牌组不足以发放初始手牌');
+    if (cards.length < players.length * HAND_SIZE + 1) throw new Error('牌组不足以发放初始手牌');
     this.players = [...players];
     this.currentBy = null;
     this.previousBy = null;
     this.rankings = [];
     this.random = random;
-    this.deck = shuffled ? [...cards] : shuffleOpening(cards, random);
-    this.hands = Object.fromEntries(this.players.map(id => [id, this.deck.splice(0, 8)]));
+    this.deck = shuffled ? [...cards] : shuffleOpening(cards, random, players.length);
+    this.hands = Object.fromEntries(this.players.map(id => [id, this.deck.splice(0, HAND_SIZE)]));
     if (!this.deck.some(c => c.type === 'station')) throw new Error('发牌后缺少起始地铁站');
     while (this.deck[0].type !== 'station') this.deck.push(this.deck.shift());
     this.table = [this.deck.shift()];
