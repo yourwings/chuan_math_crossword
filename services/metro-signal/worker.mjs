@@ -4,7 +4,13 @@ import { getMetroData } from '../../metro_wander/metro_data.js';
 const PROTOCOL = 3;
 const json = (value, status = 200) => Response.json(value, { status });
 const id = () => crypto.randomUUID();
-const label = value => String(value || '朋友').trim().slice(0, 16) || '朋友';
+function label(value, members = []) {
+  const name = String(value || '').trim().slice(0, 16);
+  if (name) return name;
+  let number = 1;
+  while (members.some(p => p.name === '玩家' + number)) number++;
+  return '玩家' + number;
+}
 const TTL = 12 * 60 * 60 * 1000;
 const MAX_MESSAGE = 128 * 1024;
 const configured = env => typeof env.FAMILY_PASSCODE === 'string' && env.FAMILY_PASSCODE.trim().length >= 8 && env.FAMILY_PASSCODE.length <= 128;
@@ -72,7 +78,7 @@ export default {
         for (let attempt = 0; attempt < 5; attempt++) {
           const code = String(100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000);
           const room = env.ROOMS.get(env.ROOMS.idFromName(`room:${code}`));
-          response = await room.fetch('https://room/create', { method: 'POST', body: JSON.stringify({ code, name: label(input.name), city: input.city || 'beijing' }) });
+          response = await room.fetch('https://room/create', { method: 'POST', body: JSON.stringify({ code, name: input.name, city: input.city || 'beijing' }) });
           if (response.status !== 409) break;
         }
       } else {
@@ -123,7 +129,8 @@ export class SignalRoom {
         if (input.resume) return json({ error: '原座位已失效，请重新加入房间。' }, 409);
         if (room.locked) return json({ error: '本房间已开局，请等待房主创建新房间' }, 409);
         if (room.members.length >= 5) return json({ error: '房间已满（最多 5 人）' }, 409);
-        const member = { id: id(), token: id(), name: label(input.name) };room.members.push(member);
+        const member = { id: id(), token: id(), name: label(input.name, room.members) };
+        room.members.push(member);
         await this.update(room);
         return json({ protocol: PROTOCOL, city: room.city, code: room.code, id: member.id, token: member.token, host: room.host });
       }

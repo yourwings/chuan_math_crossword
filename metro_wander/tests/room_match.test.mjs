@@ -36,7 +36,7 @@ test('身份、过期版本、重复命令被拒绝；断线暂停，重连保�
   m.roster(m.members.map(p=>({...p,online:true})));
   assert.equal(m.paused,false);assert.equal(JSON.stringify(m.game),saved);
 });
-for(const n of [2,3,4,5])test(`${n}人完整对战至全部排名，已完成者跳过，可再开一局`,()=>{
+for(const n of [2,3,4,5])test(`${n}人首位出完产生全员排名，可再开一局`,()=>{
   const {match:m,action}=setup(n);let turns=0;
   while(!m.game.finished && turns++<5000) {
     const g=m.game,actor=g.turn,card=g.legalCards(actor)[0];
@@ -46,11 +46,23 @@ for(const n of [2,3,4,5])test(`${n}人完整对战至全部排名，已完成者
   for(const p of m.members)assert.ok(action(p.id,'ready'));
   assert.ok(action('host','start'));assert.equal(m.round,2);assert.equal(m.game.turn,'p1');
 });
-test('掉线的已完成玩家不阻塞其他玩家排名；未完成玩家仍暂停',()=>{
+test('三人局首位出完后拒绝后续动作，断线不暂停，旧版部分排名可恢复',()=>{
   const {match:m,action}=setup(3);m.game.hands.host=[{id:999,name:'终点',type:'station',lines:m.game.current.lines}];
-  assert.ok(action('host','play',999));assert.deepEqual(m.game.rankings,['host']);
+  assert.ok(action('host','play',999));assert.deepEqual(m.game.rankings,['host','p1','p2']);
+  assert.equal(action('p1','draw'),false);
+  const saved=structuredClone(m.save());
+  saved.game.rankings=['host'];
+  const restored=RoomMatch.restore(m.stations,m.host,saved);
+  for (const id of m.game.players) {
+    const {game}=restored.snapshot(id);
+    assert.equal(game.finished,true);
+    assert.equal(game.currentBy,'host');
+    assert.equal(game.turn,null);
+    assert.deepEqual(game.legal,[]);
+    assert.deepEqual(game.rankings,['host','p1','p2']);
+  }
   m.roster(m.members.map(p=>({...p,online:p.id!=='host'})));assert.equal(m.paused,false);
-  m.roster(m.members.map(p=>({...p,online:false})));assert.equal(m.paused,true);
+  m.roster(m.members.map(p=>({...p,online:false})));assert.equal(m.paused,false);
 });
 test('服务地址只接受 HTTPS 根地址或本机 HTTP，无凭据和参数',()=>{
   assert.equal(serviceURL('https://example.workers.dev/'),'https://example.workers.dev');
@@ -95,16 +107,15 @@ test('裁判从持久化数据恢复追加阶段、牌堆和去重记录，继�
   assert.equal(restored.game.turn,'p1');assert.equal(restored.game.previous.name,'测试1');
 });
 
-test('三人局观战者离线不影响在途指令，上一轮行动不能在再次轮到同一人时执行', () => {
+test('其他玩家临时断线不影响在途指令，旧行动在再次轮到同一人时失效', () => {
   const {match:m, action} = setup(3);
-  m.game.hands.host = [{id:999,name:'终点',type:'station',lines:m.game.current.lines}];
-  assert.ok(action('host','play',999));
   const cmd = {id:'in-flight',kind:'draw',revision:m.revision};
-  m.roster(m.members.map(p => ({...p, online:p.id !== 'host'})));
-  assert.ok(m.apply('p1',cmd));
-  assert.equal(m.game.turn, 'p2');
+  m.roster(m.members.map(p => ({...p, online:p.id !== 'p2'})));
+  assert.ok(m.apply('host',cmd));
+  m.roster(m.members.map(p => ({...p, online:true})));
+  assert.ok(action('p1','draw'));
   assert.ok(action('p2','draw'));
-  assert.equal(m.game.turn, 'p1');
-  assert.equal(m.apply('p1',{...cmd, id:'stale'}),false);
-  assert.equal(m.game.hands.p1.length,9);
+  assert.equal(m.game.turn, 'host');
+  assert.equal(m.apply('host',{...cmd, id:'stale'}),false);
+  assert.equal(m.game.hands.host.length,9);
 });

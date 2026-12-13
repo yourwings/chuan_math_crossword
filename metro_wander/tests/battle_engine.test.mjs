@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BattleGame, createDeck } from '../battle_engine.mjs';
-import { metroData } from '../metro_data.js';
+import { metroData, getMetroData } from '../metro_data.js';
 let id = 0;
 const station = (...lines) => ({ id: id++, type: 'station', name: `站${id}`, lines });
 const special = type => ({ id: id++, type, name: type });
@@ -21,11 +21,11 @@ test('先发两组8张；起点功能牌按翻出顺序放入牌底', () => {
   assert.equal(g.current, start);
   assert.deepEqual(g.deck, [next, taxi, bus]);
 });
-test('真实数据牌组无重复站名，功能牌各5张，实体ID唯一', () => {
+test('真实数据牌组无重复站名，北京配23张出租车和5张公交，实体ID唯一', () => {
   const deck = createDeck(metroData.stations);
   const names = deck.filter(c => c.type === 'station').map(c => c.name);
   assert.equal(new Set(names).size, names.length);
-  assert.equal(deck.filter(c => c.type === 'taxi').length, 5);
+  assert.equal(deck.filter(c => c.type === 'taxi').length, 23);
   assert.equal(deck.filter(c => c.type === 'bus').length, 5);
   assert.equal(new Set(deck.map(c => c.id)).size, deck.length);
 });
@@ -161,5 +161,35 @@ test('100局完整模拟：每步实体守恒、位置连续、结算正确', ()
     assert.ok(g.winner, `seed ${seed} 未结束`);
     assert.equal(g.hands[g.winner].length, 0);
     assert.equal(g.stats.totalCards, g.stats.metroStations + g.stats.taxiRides + g.stats.busRides);
+  }
+});
+
+test('出租车追加站牌记录出牌人，公交和回收保留站牌的原出牌人', () => {
+  const a = station(1), b = station(3), bus = special('bus'), taxi = special('taxi');
+  const g = fixture({hand:[a, bus, station(8)], ai:[taxi, b], deck:[station(6)]});
+  assert.equal(g.currentBy, null);
+  g.play('player', a);
+  g.play('ai', taxi);
+  assert.equal(g.currentBy, 'player');
+  g.play('ai', b);
+  assert.deepEqual([g.currentBy, g.previousBy], ['ai','player']);
+  g.play('player', bus);
+  g.draw('ai');
+  assert.equal(g.current, a);
+  assert.equal(g.previous, b);
+  assert.deepEqual([g.currentBy, g.previousBy], ['player','ai']);
+});
+
+test('开局集中线路不会固定排除冷门站，两个城市每张站牌都有机会出现在初始手牌', () => {
+  for (const city of ['beijing', 'chengdu']) {
+    const deck = createDeck(getMetroData(city).stations);
+    const unseen = new Set(deck.filter(c => c.type === 'station').map(c => c.name));
+    for (let i = 1; i <= 1000 && unseen.size; i++) {
+      let seed = i * 7919;
+      const random = () => ((seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 2 ** 32);
+      const g = new BattleGame(deck, {players:['a','b','c'], random});
+      for (const c of Object.values(g.hands).flat()) unseen.delete(c.name);
+    }
+    assert.deepEqual([...unseen], [], city);
   }
 });

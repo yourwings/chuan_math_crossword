@@ -17,13 +17,15 @@ export class RoomMatch {
     const match = new RoomMatch(stations, host);
     if (!saved) return match;
     const game = saved.game && Object.assign(Object.create(BattleGame.prototype), saved.game, { random: Math.random });
+    // 旧版可能已产生冠军但仍在等待其他人出完。恢复时直接补齐名次。
+    if (game?.winner && game.rankings.length < game.players.length) game.settle(game.winner);
     return Object.assign(match, saved, { game, seen: new Set(saved.seen) });
   }
   roster(members, now = Date.now()) {
     const seats = this.game ? this.members : members;
     const updated = seats.map(({ id, name, graceUntil }) => {
       const online = !!members.find(p => p.id === id)?.online;
-      const active = this.game && !this.game.finished && !this.game.rankings.includes(id);
+      const active = this.game && !this.game.finished;
       // 0 表示宽限已到。其他人的加入、重连、心跳不能重置计时。
       const until = !online && active ? (graceUntil ?? now + GRACE_MS) : null;
       return { id, name, online, graceUntil: until !== null && until <= now ? 0 : until };
@@ -37,10 +39,11 @@ export class RoomMatch {
   }
   get paused() {
     const g = this.game;
-    return !!g && !g.finished && this.members.some(p => !p.online && !g.rankings.includes(p.id)
+    return !!g && !g.finished && this.members.some(p => !p.online
       && (g.turn === p.id || !p.graceUntil));
   }
   get nextDeadline() {
+    if (this.game?.finished) return Infinity;
     return Math.min(...this.members.map(p => p.graceUntil || Infinity));
   }
   get canStart() { return (!this.game || this.game.finished) && this.members.length >= 2 && this.members.every(p => p.online && this.ready[p.id]); }
@@ -48,7 +51,7 @@ export class RoomMatch {
     if (!cmd || typeof cmd.id !== 'string' || !cmd.id || cmd.id.length > 100 || !this.members.some(p => p.id === actor && p.online)) return false;
     const key = `${actor}:${cmd.id}`;
     if (this.seen.has(key) || !Number.isSafeInteger(cmd.revision) || cmd.revision > this.revision) return false;
-    // 房间版本也记录上下线。观战者退出或重连，不应让正在途中的出牌失效。
+    // 房间版本也记录上下线。其他人退出或重连，不应让正在途中的出牌失效。
     // 每次开局和牌局操作都会推进 event.revision，跨行动的旧命令仍然拒绝。
     if (cmd.revision < (this.event?.revision ?? 0)) return false;
     if (cmd.kind === 'ready') {
@@ -56,12 +59,12 @@ export class RoomMatch {
       this.ready[actor] = true;
     } else if (cmd.kind === 'start') {
       if (actor !== this.host || !this.canStart || cmd.revision !== this.revision) return false;
-      this.game = new BattleGame(createDeck(this.stations), { players: this.members.map(p => p.id), continueRanking: true });
+      this.game = new BattleGame(createDeck(this.stations), { players: this.members.map(p => p.id) });
       this.round++; this.game.turn = this.members[(this.round - 1) % this.members.length].id;
       this.ready = {}; this.event = { kind: 'start', revision: this.revision + 1 };
     } else {
       const g = this.game;
-      if (!g || g.finished || this.paused || g.turn !== actor || g.rankings.includes(actor)) return false;
+      if (!g || g.finished || this.paused || g.turn !== actor) return false;
       let result;
       if (cmd.kind === 'play') {
         const card = g.hands[actor].find(c => c.id === cmd.cardId);
@@ -71,6 +74,7 @@ export class RoomMatch {
       else if (cmd.kind === 'end') result = g.end(actor);
       else return false;
       if (!result) return false;
+      if (g.finished) for (const member of this.members) member.graceUntil = null;
       this.event = { kind: cmd.kind, actor, revision: this.revision + 1, card: cmd.kind === 'play' ? result.card : null, movement: result.movement || null };
     }
     this.seen.add(key); if (this.seen.size > 128) this.seen.delete(this.seen.values().next().value);
@@ -83,6 +87,7 @@ export class RoomMatch {
       members: this.members, names: Object.fromEntries(this.members.map(p => [p.id, p.name])), ready: this.ready, canStart: this.canStart, event: this.event,
       game: g ? { hand: g.hands[actor], counts: Object.fromEntries(g.players.map(id => [id, g.hands[id].length])),
         legal: this.paused ? [] : g.legalCards(actor).map(c => c.id), current: g.current, previous: g.previous || null,
+        currentBy: g.currentBy, previousBy: g.previousBy,
         turn: g.finished ? null : g.turn, phase: g.phase, finished: g.finished, rankings: g.rankings, paused: this.paused, deckCount: g.deck.length, stats: g.stats } : null });
   }
 }

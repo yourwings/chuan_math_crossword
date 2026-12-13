@@ -9,7 +9,7 @@ let map = createRouteMap();
 let peer = null, host = false, match = null, state = null, selected = null;
 let online = false, pending = false, animating = false, lastHeard = 0, pairing = false;
 let queue = Promise.resolve(), generation = 0, received = -1, resultRound = -1, pendingTimer = null;
-const name = () => $('player-name').value.trim().slice(0, 16) || (host ? '房主' : '朋友');
+const name = () => $('player-name').value.trim().slice(0, 16) || (host ? '玩家1' : '玩家2');
 const other = () => state?.self === 'player' ? 'ai' : 'player';
 const opponent = () => state?.names[other()] || '朋友';
 const active = () => online && !pending && !animating && state?.game && !state.game.winner && state.game.turn === state.self;
@@ -145,6 +145,9 @@ function render() {
   $('battle-area').hidden = !state?.game;
   if (!state?.game) return;
   const g = state.game, canAct = active();
+  const author = id => id === null ? '起始牌' : id ? (id === state.self ? '你' : state.names[id]) + '出牌' : '';
+  $('current-by').textContent = author(g.currentBy);
+  $('previous-by').textContent = g.previous ? author(g.previousBy) : '';
   $('current-name').textContent = g.current.name; lines($('current-lines'), g.current.lines);
   $('previous-name').textContent = g.previous?.name || '暂无上一站'; lines($('previous-lines'), g.previous?.lines);
   $('previous-help').textContent = g.previous ? '公交可返回此站' : '起点暂不可使用公交';

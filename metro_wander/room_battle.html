@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#f8f5eb">
   <title>小川地铁漫游 · 朋友对战 · 2–5 人</title>
-  <link rel="stylesheet" href="ai_battle.css">
+  <link rel="stylesheet" href="ai_battle.css?v=settle">
   <link rel="stylesheet" href="lan_battle.css">
-  <link rel="stylesheet" href="room_battle.css?v=rankings">
+  <link rel="stylesheet" href="room_battle.css?v=settle">
 </head>
 <body>
   <main class="game-container">
@@ -20,7 +20,7 @@
     <section class="connection-panel" aria-label="朋友房间">
       <div id="room-entry">
         <h2><span data-city-name>北京</span>地铁 · 朋友对战</h2><p>2–5 人在线对战 · 不同 Wi-Fi / 手机流量也能加入</p>
-        <div class="entry-fields"><label>你的昵称<input id="player-name" maxlength="16" placeholder="输入昵称" autocomplete="nickname"></label>
+        <div class="entry-fields"><label>你的昵称<input id="player-name" maxlength="16" placeholder="留空自动取名" autocomplete="nickname"></label>
         <label>朋友的房间码<input id="room-code" maxlength="6" inputmode="numeric" pattern="[0-9]{6}" placeholder="6 位数字" autocomplete="off"></label></div>
         <label>家庭口令<input id="family-passcode" type="password" maxlength="128" placeholder="向家人询问口令" autocomplete="current-password" aria-describedby="passcode-help"></label>
         <p id="passcode-help" class="small-note">创建和加入都需要口令；成功后在当前标签页内记住，不会放进邀请链接。</p>
@@ -34,10 +34,10 @@
         </div>
         <p id="network-details" hidden></p>
         <div id="members" class="members" aria-label="房间成员" aria-live="polite"></div>
-        <details id="invite-panel"><summary>邀请家人 · 扫码或分享链接</summary><div class="invite-content"><canvas id="invite-qr" aria-label="扫码加入此房间"></canvas><div><p>家人扫码后填写昵称和家庭口令即可加入。</p><input id="invite-url" readonly aria-label="邀请链接"><button id="copy-invite" class="quiet-button">复制邀请链接</button></div></div></details>
+        <details id="invite-panel"><summary>邀请家人 · 扫码或分享链接</summary><div class="invite-content"><canvas id="invite-qr" aria-label="扫码加入此房间"></canvas><div><p>家人扫码后填写家庭口令即可加入。</p><input id="invite-url" readonly aria-label="邀请链接"><button id="copy-invite" class="quiet-button">复制邀请链接</button></div></div></details>
         <div id="ready-panel"><p id="ready-status"></p><button id="ready-button" class="action-button primary">准备开始</button><button id="start-button" class="action-button secondary" hidden>开始游戏</button></div>
       </div>
-      <details class="connection-tips"><summary>连接说明</summary><p>所有玩家需要联网。支持不同 Wi-Fi 和手机流量，输入房间码或扫码即可加入。</p><p>对局自动保存，房主和家人都可在原标签页刷新续玩。有人断线后，其他玩家最多可继续 30 秒；轮到离线玩家时暂停，重连后接着玩，不自动判负。已完成排名的玩家不影响其余人。房间 12 小时后到期。</p><p>加入还需要家庭口令；二维码和邀请链接不含口令或身份凭据，请只分享给家人。<a data-city-link href="lan_battle.html">手动双人局域网直连</a></p></details>
+      <details class="connection-tips"><summary>连接说明</summary><p>所有玩家需要联网。支持不同 Wi-Fi 和手机流量，输入房间码或扫码即可加入。</p><p>对局自动保存，房主和家人都可在原标签页刷新续玩。有人断线后，其他玩家最多可继续 30 秒；轮到离线玩家时暂停，重连后接着玩，不自动判负。房间 12 小时后到期。</p><p>加入还需要家庭口令；二维码和邀请链接不含口令或身份凭据，请只分享给家人。<a data-city-link href="lan_battle.html">手动双人局域网直连</a></p></details>
     </section>
     <section id="battle-area" hidden>
     <div class="battle-layout">
@@ -45,9 +45,9 @@
     <section class="trip-board" aria-label="我们的旅程">
       <div class="board-top"><span class="trip-label"><span data-city-name>北京</span> / 地铁接龙</span><span id="current-turn" class="turn-pill"></span></div>
       <div class="journey">
-        <div class="previous-stop"><span class="eyebrow">上一站</span><strong id="previous-name">暂无上一站</strong><div id="previous-lines" class="station-lines"></div><span class="small-note" id="previous-help">先坐一次地铁吧</span></div>
+        <div class="previous-stop"><span class="eyebrow">上一站<span class="played-by" id="previous-by"></span></span><strong id="previous-name">暂无上一站</strong><div id="previous-lines" class="station-lines"></div><span class="small-note" id="previous-help">先坐一次地铁吧</span></div>
         <div class="track" aria-hidden="true"><span>→</span></div>
-        <div class="current-stop"><span class="eyebrow">当前位置</span><h2 id="current-name"></h2><div id="current-lines" class="station-lines"></div></div>
+        <div class="current-stop"><span class="eyebrow">当前位置<span class="played-by" id="current-by"></span></span><h2 id="current-name"></h2><div id="current-lines" class="station-lines"></div></div>
       </div>
       <p id="position-info" class="sr-only"></p>
       <div class="travelers"><span id="player-cards-count"></span><span id="opponent-cards-count"></span></div>
@@ -83,7 +83,8 @@
     <details class="grownup-panel">
       <summary>规则与设置</summary>
       <div class="grownup-content">
-        <p>目标：先出完手牌。多人局按出完手牌的顺序排名，最后一位自动列为末名，已完成者可观战。每人先发 8 张，翻地铁站作为起点；起点功能牌放回牌底。</p>
+        <p>目标：先出完手牌。有人出完就立即结算，其余玩家手牌越少名次越靠前，张数相同则并列。每人先发 8 张，翻地铁站作为起点；起点功能牌放回牌底。</p>
+        <p>每局随机选 5 条线路，开局更容易拿到这些线路的站牌。其他线路也能正常接龙。</p>
         <ul>
           <li>地铁：与当前站同线路，可依次出 1–2 张，每张分别校验。</li>
           <li>出租车：立即摸 1 张，再可出任意 1 张地铁牌；摸牌后才判胜。</li>
@@ -96,6 +97,6 @@
     </details>
     </section>
   </main>
-  <script type="module" src="room_battle.mjs?v=rankings"></script>
+  <script type="module" src="room_battle.mjs?v=transfers"></script>
 </body>
 </html>

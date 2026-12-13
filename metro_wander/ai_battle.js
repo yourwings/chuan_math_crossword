@@ -77,6 +77,9 @@ function render(message = '') {
   $('last-action').textContent = lastAction;
   $('turn-status').classList.toggle('ai-active', !game.winner && (mapBusy ? lastActor === 'ai' : game.turn === 'ai'));
   $('turn-status').classList.toggle('turn-ready', !game.winner && !mapBusy && game.turn === 'player');
+  const author = id => id === null ? '起始牌' : id ? (id === 'player' ? '你' : 'AI') + '出牌' : '';
+  $('current-by').textContent = author(game.currentBy);
+  $('previous-by').textContent = game.previous ? author(game.previousBy) : '';
   $('current-name').textContent = game.current.name;
   $('previous-name').textContent = game.previous?.name || '暂无上一站';
   $('previous-help').textContent = game.previous ? '公交可返回此站' : '起点暂不可使用公交';

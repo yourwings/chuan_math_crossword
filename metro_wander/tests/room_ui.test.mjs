@@ -98,17 +98,30 @@ test('未轮到离线玩家时可继续出牌，重连不重新发牌；丢失�
   for(const cb of [...s.pages[1].timeouts.values()])cb();await flush();
   assert.equal(s.pages[1].run('pending'),false);assert.equal(s.pages[1].nodes.get('player-hand').children.length,9);
 });
-test('选牌预览地图、动画中不可操作；前三名完成后其余继续，最终显示全部排名',async()=>{
+test('选牌预览地图，首位出完后等动画结束展示并列排名，下一局重置',async()=>{
   const s=setup();await s.start();const [host]=s.pages;
-  for(let i=0;i<4;i++){
-    s.setHand(`p${i}`,[{id:999+i,name:`终点${i}`}]);await flush();
-    const p=s.pages[i];p.nodes.get('player-hand').children[0].click();assert.equal(p.map.previews.at(-1),`终点${i}`);
-    for(const page of s.pages)page.map.hold();
-    p.click('play-metro-btn');await flush();assert.equal(p.run('animating'),true);assert.equal(p.nodes.get('game-result').open,false);
-    for(const page of s.pages){page.map.finish();page.map.wait=null;}await flush();
-    if(i<3){assert.equal(host.run('state.game.finished'),false);assert.equal(p.nodes.get('game-result').open,false);assert.match(p.nodes.get('game-message').textContent,/继续观战/);}
+  assert.equal(host.nodes.get('current-by').textContent, '起始牌');
+  s.setHand('p0',[{id:999,name:'终点'}]);await flush();
+  host.nodes.get('player-hand').children[0].click();
+  assert.equal(host.map.previews.at(-1),'终点');
+  for(const page of s.pages)page.map.hold();
+  host.click('play-metro-btn');await flush();
+  for(const p of s.pages){
+    assert.equal(p.run('state.game.finished'),true);
+    assert.equal(p.run('active()'),false);
+    assert.equal(p.nodes.get('game-result').open,false);
+    p.map.finish();p.map.wait=null;
   }
-  for(const p of s.pages){assert.equal(p.nodes.get('game-result').open,true);assert.equal(p.run('state.game.rankings.length'),5);p.nodes.get('game-result').children.at(-1).click();p.click('ready-button');await flush();}
+  await flush();
+  for(const p of s.pages) {
+    assert.equal(p.nodes.get('game-result').open,true);
+    assert.equal(p.run('state.game.rankings.length'),5);
+    const [title,list]=p.nodes.get('game-result').children;
+    assert.match(title.textContent,p===host?/第 1 名/:/第 2 名/);
+    assert.equal(list.textContent.match(/并列第 2 名/g).length,4);
+    p.nodes.get('game-result').children.at(-1).click();
+    p.click('ready-button');await flush();
+  }
   host.click('start-button');await flush();assert.equal(host.run('state.round'),2);assert.equal(s.pages[1].nodes.get('draw-card-btn').disabled,false);
 });
 test('完整五页面对战到结算，手牌、位置、版本与排名一致',async()=>{
@@ -220,7 +233,7 @@ test('房主离线后客人可继续，轮到房主时自动暂停并保留座�
 });
 
 
-test('三人局第一名观战，重名玩家可区分，摸牌换人不被上一段动画锁住，末名自动结算', async () => {
+test('三人局重名玩家可区分，慢动画不影响结算，剩余一张排在八张之前', async () => {
   const s = setup(['小川','朋友','朋友']);
   await s.start(3);
   const [winner, second, third] = s.pages;
@@ -232,25 +245,20 @@ test('三人局第一名观战，重名玩家可区分，摸牌换人不被上�
   winner.click('play-metro-btn');
   await flush();
   assert.equal(winner.nodes.get('hand-section').hidden, true);
-  assert.match(winner.nodes.get('game-message').textContent, /第 1 名.*观战/);
-  assert.match(winner.nodes.get('selection-help').textContent, /还剩 2 人.*朋友（2号）/);
-  assert.match(third.nodes.get('current-turn').textContent, /朋友（2号）/);
+  assert.equal(winner.nodes.get('current-by').textContent, '你出牌');
+  assert.equal(second.nodes.get('current-by').textContent, '小川出牌');
+  assert.equal(third.nodes.get('previous-by').textContent, '起始牌');
   for (const p of s.pages) {
-    assert.equal(p.nodes.get('action-dock').hidden, p !== second);
-    assert.equal(p.nodes.get('ready-panel').hidden, true);
-    assert.equal(p.nodes.get('game-result').open, false);
+    assert.equal(p.run('state.game.finished'), true);
+    assert.equal(p.nodes.get('action-dock').hidden, true);
+    assert.equal(p.nodes.get('game-result').open, p !== third);
   }
-  second.click('draw-card-btn');
-  await flush();
-  assert.equal(third.run('active()'), true);
-  assert.match(second.nodes.get('current-turn').textContent, /朋友（3号）/);
   third.map.finish();
-  third.map.wait = null;
-  await flush();
-  third.nodes.get('player-hand').children[0].click();
-  third.click('play-metro-btn');
   await flush();
   for (const p of s.pages) {
+    const list = p.nodes.get('game-result').children[1].textContent;
+    assert.match(list, /第 2 名：朋友（3号）.*剩 1 张/);
+    assert.match(list, /第 3 名：朋友（2号）.*剩 8 张/);
     assert.equal(p.nodes.get('game-result').open, true);
     assert.equal(p.run('state.game.turn'), null);
     assert.equal(p.run('state.game.rankings.join()'), 'p0,p2,p1');

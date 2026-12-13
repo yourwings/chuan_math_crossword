@@ -44,7 +44,7 @@ async function rejectedSocket(identity) {
 // 三个真实客户端只凭各自收到的手牌和合法操作打到结算，不修改裁判数据。
 async function playThree() {
   const address = '192.0.2.231';
-  const create = path => post(path, { name: '朋友' }, 200, origin, address);
+  const create = path => post(path, { name: '  ' }, 200, origin, address);
   const host = await create('/rooms');
   const join = () => create('/rooms/' + host.code + '/join');
   const seats = [host, await join(), await join()];
@@ -58,7 +58,8 @@ async function playThree() {
   const ready = await wait(peers.get(host.id), m => m.canStart);
   act(host.id, 'start', ready.revision);
 
-  let first, previous = ready.revision;
+  assert.deepEqual(room.members.map(p => p.name), ['玩家1', '玩家2', '玩家3']);
+  let previous = ready.revision;
   for (let step = 0; step < 600; step++) {
     const states = await Promise.all([...peers.values()].map(ws => wait(ws, m => m.game && m.revision > previous)));
     const { game, revision } = states[0];
@@ -69,34 +70,33 @@ async function playThree() {
       assert.equal(m.game.paused, false);
       assert.deepEqual(m.game.rankings, game.rankings);
       assert.deepEqual(m.game.counts, game.counts);
+      assert.equal(m.game.currentBy, game.currentBy);
+      assert.equal(m.game.previousBy, game.previousBy);
       assert.equal(m.game.hand.length, game.counts[m.self]);
       if (m.self !== game.turn) assert.deepEqual(m.game.legal, []);
     }
     if (game.finished) {
       assert.equal(game.turn, null);
-      assert.equal(game.rankings[0], first);
+      const [first, second, third] = game.rankings;
+      assert.equal(game.counts[first], 0);
+      assert.ok(game.counts[second] > 0 && game.counts[second] <= game.counts[third]);
       assert.equal(new Set(game.rankings).size, 3);
-      send(peers.get(host.id), { type: 'close' });
-      console.log('PASS: 三人真实对局，第一名离线和重连不打断其余两人，三端名次、回合及手牌数一致。');
-      return;
-    }
-    assert.ok(!game.rankings.includes(game.turn));
-    const { legal, phase } = states.find(m => m.self === game.turn).game;
-    previous = revision;
-    if (!first && game.rankings.length === 1) {
-      first = game.rankings[0];
       peers.get(first).close();
       const others = seats.filter(p => p.id !== first);
       for (const p of others) await wait(peers.get(p.id), m => m.members.some(s => s.id === first && !s.online));
       const returning = await connect(seats.find(s => s.id === first), address);
       peers.set(first, returning);
       const restored = await wait(returning, m => m.synced);
-      assert.deepEqual(restored.game.rankings, [first]);
+      assert.deepEqual(restored.game.rankings, game.rankings);
       assert.equal(restored.game.hand.length, 0);
       assert.equal(restored.game.turn, game.turn);
-      previous = restored.revision;
-      // 模拟下一位在观战者离线之前已按下按钮，操作稍后才到达。
+      send(peers.get(host.id), { type: 'close' });
+      console.log('PASS: 三人真实对局，首位出完即结算，重连后排名一致，三端名次、回合及手牌数一致。');
+      return;
     }
+    assert.deepEqual(game.rankings, []);
+    const { legal, phase } = states.find(m => m.self === game.turn).game;
+    previous = revision;
     act(game.turn, legal.length ? 'play' : phase === 'start' ? 'draw' : 'end', revision, legal[0]);
   }
   assert.fail('三人牌局未结算');

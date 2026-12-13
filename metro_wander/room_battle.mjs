@@ -19,8 +19,14 @@ function displayName(id) {
   return name + '（' + (state.members.findIndex(p => p.id === id) + 1) + '号）';
 }
 const opponent = () => displayName(state.game.turn);
-const rankOf = id => (state?.game?.rankings.indexOf(id) ?? -1) + 1;
-const active = () => online && !syncing && !pending && !animating && state?.game && !state.game.finished && !state.game.paused && !rankOf(state.self) && state.game.turn === state.self;
+function rankOf(id) {
+  const g = state?.game;
+  if (!g?.finished || !id) return 0;
+  // 同样张数并列，后一名跳过并列人数。旧版已出完的玩家保留原名次。
+  if (g.counts[id] === 0) return g.rankings.indexOf(id) + 1;
+  return g.rankings.findIndex(other => g.counts[other] === g.counts[id]) + 1;
+}
+const active = () => online && !syncing && !pending && !animating && state?.game && !state.game.finished && !state.game.paused && state.game.turn === state.self;
 function status(text, error = false) { $('connection-status').textContent = text; $('connection-status').classList.toggle('offline', error); }
 function diagnostics() {
   const panel = $('network-details');
@@ -160,17 +166,16 @@ function renderLobby() {
   for (const p of members) {
     const item = document.createElement('span'); item.className = 'member';
     const rank = rankOf(p.id);
-    const acting = playing && !rank && !game.paused && p.online && game.turn === p.id;
+    const acting = playing && !game.paused && p.online && game.turn === p.id;
     const who = displayName(p.id) + (p.id === link.self ? '（你）' : '') + (p.id === link.identity.host ? ' · 房主' : '');
     const presence = !p.online ? '离线' : state.ready[p.id] ? '已准备' : '待准备';
     let detail;
-    if (playing && rank) detail = '第' + rank + '名 · ' + (p.online ? '观战' : '离线');
-    else if (playing) detail = game.counts[p.id] + '张' + (!p.online ? ' · 离线' : acting ? ' · 行动中' : '');
+    if (playing) detail = game.counts[p.id] + '张' + (!p.online ? ' · 离线' : acting ? ' · 行动中' : '');
     else detail = (rank ? '第' + rank + '名 · ' : '') + presence;
     const label = document.createElement('span');
     label.textContent = who + ' · ' + detail;
     item.classList.toggle('member-turn', acting);
-    item.classList.toggle('member-ranked', playing && !!rank);
+    item.classList.toggle('member-ranked', rank === 1);
     item.append(label);
     if (host && !state?.game && p.id !== link.self) { const remove = document.createElement('button'); remove.textContent = '移除'; remove.className = 'quiet-button'; remove.onclick = () => link.signal({ type: 'remove', id: p.id }); item.append(remove); }
     $('members').append(item);
@@ -199,7 +204,7 @@ function lines(container, values = []) {
 }
 function actionText() {
   const e = state.event;
-  if (!e || e.kind === 'start') return '全员已准备，按出完手牌的顺序排名。';
+  if (!e || e.kind === 'start') return '全员已准备，先出完即获胜，其余按剩余手牌数排名。';
   const who = e.actor === state.self ? '你' : displayName(e.actor);
   if (e.movement) return `${{metro:'🚇',taxi:'🚕',bus:'🚌'}[e.movement.mode]} ${who}：${e.movement.from} → ${e.movement.to}`;
   if (e.kind === 'play') return `${who}使用${e.card.name}${e.card.type === 'taxi' ? '，并摸了一张牌' : ''}。`;
@@ -211,17 +216,16 @@ function render() {
   $('battle-area').hidden = !state?.game;
   if (!state?.game) return;
   const g = state.game, canAct = active();
+  const author = id => id === null ? '起始牌' : id ? (id === state.self ? '你' : displayName(id)) + '出牌' : '';
+  $('current-by').textContent = author(g.currentBy);
+  $('previous-by').textContent = g.previous ? author(g.previousBy) : '';
   $('current-name').textContent = g.current.name; lines($('current-lines'), g.current.lines);
   $('previous-name').textContent = g.previous?.name || '暂无上一站'; lines($('previous-lines'), g.previous?.lines);
   $('previous-help').textContent = g.previous ? '公交可返回此站' : '起点暂不可使用公交';
   const rank = rankOf(state.self);
-  const watching = !!rank && !g.finished;
-  const myTurn = !rank && !g.finished && g.turn === state.self;
-  const remaining = state.members.filter(p => !rankOf(p.id));
-  const progress = g.rankings.length && !g.finished
-    ? '还剩 ' + remaining.length + ' 人，争夺第 ' + (g.rankings.length + 1) + ' 名。' : '';
-  $('player-cards-count').textContent = rank ? '我的名次 · 第 ' + rank + ' 名' : '我的手牌 · ' + g.hand.length + ' 张';
-  $('opponent-cards-count').textContent = remaining.filter(p => p.id !== state.self)
+  const myTurn = !g.finished && g.turn === state.self;
+  $('player-cards-count').textContent = (rank ? '第 ' + rank + ' 名 · 剩余 ' : '我的手牌 · ') + g.hand.length + ' 张';
+  $('opponent-cards-count').textContent = state.members.filter(p => p.id !== state.self)
     .map(p => displayName(p.id) + ' ' + g.counts[p.id] + '张').join(' · ');
   $('deck-count').textContent = '牌堆剩余：' + g.deckCount + ' 张';
   $('current-turn').textContent = g.finished ? '游戏结束' : g.paused ? '对局暂停' : myTurn ? '你的回合' : opponent() + '的回合';
@@ -233,12 +237,9 @@ function render() {
   if (g.finished) {
     message = '比赛结束 · 你获得第 ' + rank + ' 名';
     help = '全员准备后，房主可开始下一局。';
-  } else if (watching) {
-    message = '你获得第 ' + rank + ' 名 · 继续观战';
-    help = progress + '现在轮到' + opponent() + '。';
   } else if (!myTurn) {
     message = '等待' + opponent() + '行动';
-    help = progress || '请稍候。';
+    help = '请稍候。';
   } else {
     message = selected ? '已选择 ' + selected.name : phaseTip[g.phase];
     help = g.phase === 'start' ? (g.legal.length ? '选择可出的牌，或摸一张牌结束回合。' : '摸牌后自动结束回合。') : '选择地铁站牌，或结束回合。';
@@ -246,7 +247,7 @@ function render() {
   if (closedReason) { message = '房间连接已结束'; help = closedReason; }
   else if (waitingFor) {
     message = longWait ? '对局暂停 · 保留当前手牌' : '正在同步最新局面…';
-    help = waitingFor === 'peer' ? '等待' + remaining.filter(p => !p.online).map(p => displayName(p.id)).join('、') + '重新连接。' : '同步后自动继续，无需重复出牌。';
+    help = waitingFor === 'peer' ? '等待' + state.members.filter(p => !p.online).map(p => displayName(p.id)).join('、') + '重新连接。' : '同步后自动继续，无需重复出牌。';
   } else if (pending && !rank) message = '正在确认操作…';
   else if (animating && myTurn) { message = '路线演示中…'; help = '演示结束后轮到你。'; }
   $('game-message').textContent = message;
@@ -255,9 +256,9 @@ function render() {
   $('last-action').textContent = actionText() + (lastRank && state.event?.kind === 'play' ? ' · 第 ' + lastRank + ' 名！' : '');
   $('turn-status').classList.toggle('turn-ready', canAct);
   $('turn-status').classList.toggle('ai-active', online && !g.finished && !g.paused && !myTurn);
-  $('hand-section').hidden = watching;
+  $('hand-section').hidden = g.finished && !g.hand.length;
   $('action-dock').hidden = !myTurn;
-  $('hand-hint').textContent = g.finished ? '已结束' : watching ? '观战中' : !canAct ? '等待中' : g.legal.length ? '✓ 可出牌' : '请摸牌';
+  $('hand-hint').textContent = g.finished ? '已结束' : !canAct ? '等待中' : g.legal.length ? '✓ 可出牌' : '请摸牌';
   $('player-hand').replaceChildren();
   for (const card of g.hand) {
     const legal = g.legal.includes(card.id), chosen = selected?.id === card.id;
@@ -291,8 +292,14 @@ function showResult() {
   if (!state?.game?.finished || animating || resultRound===state.round) return;
   resultRound=state.round;
   const dialog=$('game-result');dialog.replaceChildren();dialog.hidden=false;
-  const heading=document.createElement('h2');heading.textContent=`比赛结束 · 你获得第 ${state.game.rankings.indexOf(state.self)+1} 名`;
-  const text=document.createElement('p');text.textContent=state.game.rankings.map((id,i)=>`第 ${i+1} 名：${displayName(id)}`).join('　/　');
+  const heading=document.createElement('h2');heading.textContent=`比赛结束 · 你获得第 ${rankOf(state.self)} 名`;
+  const text = document.createElement('p');
+  text.className = 'standings';
+  text.textContent = state.game.rankings.map(id => {
+    const count = state.game.counts[id];
+    const tied = count && state.game.rankings.some(other => other !== id && state.game.counts[other] === count);
+    return `${tied ? '并列' : ''}第 ${rankOf(id)} 名：${displayName(id)}${id === state.self ? '（你）' : ''} · 剩 ${count} 张`;
+  }).join('\n');
   const close=document.createElement('button');close.className='action-button primary';close.textContent='查看棋局';close.onclick=()=>{dialog.close();dialog.hidden=true;};
   dialog.append(heading,text,close);dialog.showModal();
 }
@@ -349,7 +356,7 @@ async function enter(join, resume = false) {
       },
       closed(message) { online = false; clearPending(); closedReason = message; render(); }
     });
-    await link.open($('player-name').value.trim().slice(0,16) || (join ? '朋友' : '房主'), join ? code : undefined, passcode, resume, selectedCity);
+    await link.open($('player-name').value.trim().slice(0,16), join ? code : undefined, passcode, resume, selectedCity);
     try { sessionStorage.setItem(passcodeKey(), passcode); } catch { /* private browsing */ }
   } catch (e) { link?.stop(); link = null; status(e.message || '连接失败，请检查服务地址和网络。', true); render(); }
   finally { $('create-room').disabled = $('join-room').disabled = false; }

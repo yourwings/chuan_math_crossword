@@ -2,9 +2,9 @@ import { BattleGame, createDeck } from './battle_engine.mjs';
 
 // 房主浏览器是本局裁判。引擎内部的 player / ai 在此分别映射为房主 / 加入者，绝不调用 aiStep。
 export class LanMatch {
-  constructor(stations, name = '房主') {
+  constructor(stations, name = '玩家1') {
     this.stations = stations;
-    this.names = { player: name, ai: '朋友' };
+    this.names = { player: name, ai: '玩家2' };
     this.ready = { player: false, ai: false };
     this.game = null;
     this.round = 0;
@@ -19,7 +19,7 @@ export class LanMatch {
     if (command.revision !== this.revision) return false;
     if (command.kind === 'ready') {
       if (this.game && !this.game.winner || this.ready[actor]) return false;
-      this.names[actor] = String(command.name || this.names[actor]).trim().slice(0, 16) || '朋友';
+      this.names[actor] = String(command.name || this.names[actor]).trim().slice(0, 16) || this.names[actor];
       this.ready[actor] = true;
       if (this.ready.player && this.ready.ai) {
         this.game = new BattleGame(createDeck(this.stations));
@@ -56,6 +56,7 @@ export class LanMatch {
       self: actor, names: this.names, ready: this.ready, event: this.event,
       game: g ? { hand: g.hands[actor], opponentCount: g.hands[other].length,
         legal: g.legalCards(actor).map(c => c.id), current: g.current, previous: g.previous || null,
+        currentBy: g.currentBy, previousBy: g.previousBy,
         turn: g.turn, phase: g.phase, winner: g.winner, deckCount: g.deck.length, stats: g.stats } : null }));
   }
 }

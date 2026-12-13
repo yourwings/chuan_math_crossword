@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#f8f5eb">
   <title>小川地铁漫游 · 局域网双人对战</title>
-  <link rel="stylesheet" href="ai_battle.css">
+  <link rel="stylesheet" href="ai_battle.css?v=settle">
   <link rel="stylesheet" href="lan_battle.css">
 </head>
 <body>
@@ -19,7 +19,7 @@
     <section class="connection-panel" aria-label="连接朋友">
       <h2><span data-city-name>北京</span>地铁 · 双人直连</h2>
       <p>两台设备连接同一 Wi-Fi。房主发送邀请，朋友生成回连信息，房主导入后连接。</p>
-      <label for="player-name">你的昵称</label><input id="player-name" maxlength="16" placeholder="输入昵称" autocomplete="nickname">
+      <label for="player-name">你的昵称</label><input id="player-name" maxlength="16" placeholder="留空自动取名" autocomplete="nickname">
       <div class="connection-actions"><button id="create-room" class="action-button primary">创建房间 / 重新生成邀请</button><button id="show-join" class="action-button secondary">加入朋友</button></div>
       <p id="connection-status" role="status" aria-live="polite">尚未连接 · 不需要注册</p>
       <details id="pairing-panel">
@@ -41,9 +41,9 @@
     <section class="trip-board" aria-label="我们的旅程">
       <div class="board-top"><span class="trip-label"><span data-city-name>北京</span> / 地铁接龙</span><span id="current-turn" class="turn-pill"></span></div>
       <div class="journey">
-        <div class="previous-stop"><span class="eyebrow">上一站</span><strong id="previous-name">暂无上一站</strong><div id="previous-lines" class="station-lines"></div><span class="small-note" id="previous-help">先坐一次地铁吧</span></div>
+        <div class="previous-stop"><span class="eyebrow">上一站<span class="played-by" id="previous-by"></span></span><strong id="previous-name">暂无上一站</strong><div id="previous-lines" class="station-lines"></div><span class="small-note" id="previous-help">先坐一次地铁吧</span></div>
         <div class="track" aria-hidden="true"><span>→</span></div>
-        <div class="current-stop"><span class="eyebrow">当前位置</span><h2 id="current-name"></h2><div id="current-lines" class="station-lines"></div></div>
+        <div class="current-stop"><span class="eyebrow">当前位置<span class="played-by" id="current-by"></span></span><h2 id="current-name"></h2><div id="current-lines" class="station-lines"></div></div>
       </div>
       <p id="position-info" class="sr-only"></p>
       <div class="travelers"><span id="player-cards-count"></span><span id="opponent-cards-count"></span></div>
@@ -80,6 +80,7 @@
       <summary>规则与设置</summary>
       <div class="grownup-content">
         <p>目标：先出完手牌。每人先发 8 张，翻地铁站作为起点；起点功能牌放回牌底。</p>
+        <p>每局随机选 5 条线路，开局更容易拿到这些线路的站牌。其他线路也能正常接龙。</p>
         <ul>
           <li>地铁：与当前站同线路，可依次出 1–2 张，每张分别校验。</li>
           <li>出租车：立即摸 1 张，再可出任意 1 张地铁牌；摸牌后才判胜。</li>
@@ -92,6 +93,6 @@
     </details>
     </section>
   </main>
-  <script type="module" src="lan_battle.mjs?v=cities"></script>
+  <script type="module" src="lan_battle.mjs?v=transfers"></script>
 </body>
 </html>

@@ -177,3 +177,8 @@ h1 { font-size:23px; letter-spacing:0; }
  .player-hand .card { min-height:70px; }.map-note { display:none; }
 }
 @media(max-width:767px) { .coach { margin:12px 0; }.coach-copy .last-action { font-size:13px; } }
+
+.current-stop, .previous-stop { min-width:0; }
+.eyebrow { max-width:100%; overflow-wrap:anywhere; }
+.played-by { font-weight:600; color:#325598; }
+.played-by:not(:empty)::before { content:' · '; color:var(--muted); }

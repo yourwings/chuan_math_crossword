@@ -26,3 +26,5 @@
 .connection-panel.playing .members { margin:4px 0 0; }
 .connection-panel.playing #connection-status { font-size:12px; margin:0 0 4px; }
 @media(min-width:768px) { #battle-area .battle-layout { --battle-height:clamp(520px,calc(100dvh - 230px),820px); } }
+
+.game-result .standings { white-space:pre-line; text-align:left; line-height:1.9; overflow-wrap:anywhere; }
