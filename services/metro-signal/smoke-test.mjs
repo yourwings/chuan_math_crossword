@@ -3,8 +3,6 @@ import assert from 'node:assert/strict';
 import WebSocket from 'ws';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
-import { RoomMatch } from '../../metro_wander/room_match.mjs';
-import { metroData } from '../../metro_wander/metro_data.js';
 const base = process.env.SIGNAL_TEST_URL || 'http://127.0.0.1:8787';
 if (!['localhost', '127.0.0.1', '[::1]'].includes(new URL(base).hostname)) throw new Error('此测试只能运行于本机 Worker');
 const passcode = process.env.SIGNAL_TEST_PASSCODE || 'local-family';
@@ -17,7 +15,7 @@ async function until(predicate, description = '预期状态', timeout = 5000) {
   throw new Error(`等待超时：${description}`);
 }
 async function post(path, input = {}, expected = 200, from = origin, address = ip) {
-  const r = await fetch(`${base}${path}`, { method: 'POST', headers: { Origin: from, 'Content-Type': 'application/json', 'CF-Connecting-IP': address }, body: JSON.stringify({ protocol: 2, passcode, ...input }) });
+  const r = await fetch(`${base}${path}`, { method: 'POST', headers: { Origin: from, 'Content-Type': 'application/json', 'CF-Connecting-IP': address }, body: JSON.stringify({ protocol: 3, passcode, ...input }) });
   const data = await r.json(); assert.equal(r.status, expected, JSON.stringify(data));
   if (from === origin) assert.equal(r.headers.get('Access-Control-Allow-Origin'), origin);
   return data;
@@ -43,41 +41,57 @@ async function rejectedSocket(identity) {
   });
 }
 try {
-  const health = await (await fetch(`${base}/health`)).json(); assert.equal(health.protocol, 2); assert.equal(health.configured, true);
+  const health = await (await fetch(`${base}/health`)).json(); assert.equal(health.protocol, 3); assert.equal(health.configured, true);
   await post('/rooms', {}, 403, 'https://untrusted.example');
   await post('/rooms', { passcode: undefined }, 403);
   await post('/rooms', { passcode: 'wrong-password' }, 403);
-  await post('/rooms', { protocol: 1 }, 426);
+  await post('/rooms', { protocol: 2 }, 426);
   const h = await post('/rooms', { name: '测试房主' }); assert.match(h.code, /^\d{6}$/); const host = await connect(h);
   await post(`/rooms/${h.code}/join`, { passcode: 'wrong-password' }, 403);
   const members = await Promise.all(Array.from({ length: 4 }, (_, i) => post(`/rooms/${h.code}/join`, { name: `测试朋友${i + 1}` })));
   const guests = []; for (const m of members) guests.push(await connect(m));
   await post(`/rooms/${h.code}/join`, { name: '第六人' }, 409);
-  const roster = await wait(host, m => m.type === 'room' && m.members.length === 5 && m.members.every(p => p.online));
+  const roster = await wait(host, m => m.type === 'state' && m.members.length === 5 && m.members.every(p => p.online));
   assert.equal(JSON.stringify(roster).includes('token'), false); assert.equal(JSON.stringify(roster).includes(passcode), false);
-  const snapshot = { type: 'state', self: members[0].id, host: h.id, revision: 1, game: { hand: ['private'] } };
-  send(host, { type: 'relay', to: members[0].id, from: 'spoof', data: snapshot });
-  const received = await wait(guests[0], m => m.type === 'relay'); assert.equal(received.from, h.id); assert.deepEqual(received.data, snapshot);
-  send(guests[0], { type: 'relay', to: h.id, from: h.id, data: { type: 'command', command: { id: 'cmd1', revision: 1, kind: 'draw', actor: h.id } } });
-  const command = await wait(host, m => m.type === 'relay'); assert.equal(command.from, members[0].id); assert.equal(command.data.command.actor, undefined);
+  const command = (ws, kind, revision, extra = {}) => {
+    const cmd = { id: crypto.randomUUID(), revision, kind, ...extra };
+    send(ws, { type: 'command', command: cmd });
+    return cmd.id;
+  };
+  const spoof = { type: 'state', self: members[0].id, host: h.id, revision: 999, game: { hand: ['private'] } };
+  send(host, { type: 'relay', to: members[0].id, data: spoof });
+  send(host, spoof);
+  send(guests[0], { type: 'remove', id: members[1].id });
+  const badStart = command(host, 'start', roster.revision);
+  assert.ok((await wait(host, m => m.ack === badStart)).rejected);
+  for (const ws of [host, ...guests]) command(ws, 'ready', roster.revision);
+  const ready = await wait(host, m => m.canStart);
+  const notHost = command(guests[0], 'start', ready.revision, { actor: h.id });
+  assert.ok((await wait(guests[0], m => m.ack === notHost)).rejected);
+  command(host, 'start', ready.revision);
+  const first = await wait(host, m => m.game);
+  assert.equal(first.game.turn, h.id);
+  const privateStates = await Promise.all(guests.map(ws => wait(ws, m => m.game)));
+  const dealt = [first, ...privateStates];
+  for (const [i, m] of dealt.entries()) {
+    assert.equal(m.self, [h,...members][i].id); assert.equal(m.game.hand.length, 8);
+    for (const key of ['deck','table','hands']) assert.equal(m.game[key], undefined);
+    assert.equal(m.match, undefined); assert.equal(m.seen, undefined);
+  }
+  assert.equal(new Set(dealt.flatMap(m => m.game.hand.map(c => c.id))).size,40);
+  const impersonate = command(guests[0], 'draw', first.revision, { actor: h.id });
+  assert.ok((await wait(guests[0], m => m.ack === impersonate)).rejected);
   await rejectedSocket({ ...h, token: 'wrong' });
   const other = await post('/rooms', { name: '另一房间' }); const outsider = await connect(other);
   await rejectedSocket({ ...other, code: h.code });
-  send(host, { type: 'relay', to: other.id, data: { ...snapshot, self: other.id } });
-  send(guests[0], { type: 'relay', to: members[1].id, data: snapshot });
-  send(guests[0], { type: 'relay', to: h.id, data: snapshot });
-  send(host, { type: 'relay', to: members[1].id, data: snapshot }); // 手错收件人也不能转发
-  send(guests[0], { type: 'lock', requestId: 'not-host' });
-  send(host, { type: 'sync' }); await wait(host, m => m.type === 'room' && !m.locked);
-  send(host, { type: 'lock', requestId: 'start' }); await wait(host, m => m.type === 'locked' && m.requestId === 'start');
+  send(host, { type: 'relay', to: other.id, data: { ...spoof, self: other.id } });
   await post(`/rooms/${h.code}/join`, { name: '开局后加入' }, 409);
-  const resumed = await post(`/rooms/${h.code}/join`, { id: members[0].id, token: members[0].token }); assert.equal(resumed.id, members[0].id);
-  const restored = await connect(resumed); await wait(restored, m => m.type === 'room' && m.locked);
+  const resumed = await post(`/rooms/${h.code}/join`, { ...members[0], resume: true });
+  const restored = await connect(resumed);
+  assert.deepEqual((await wait(restored, m => m.synced)).game, privateStates[0].game);
   send(host, { type: 'ping' }); await wait(host, m => m.type === 'pong');
-  await new Promise(r => setTimeout(r, 100));
-  assert.equal(outsider.messages.some(m => m.type === 'relay'), false);
-  assert.equal(guests[1].messages.some(m => m.type === 'relay'), false);
-  assert.equal(host.messages.some(m => m.type === 'relay' && m.data.type === 'state'), false);
+  assert.equal(outsider.messages.some(m => m.type === 'relay' || m.game), false);
+  assert.equal(guests.some(ws => ws.messages.some(m => m.type === 'relay' || m.revision === 999)), false);
   send(host, { type: 'close' }); await wait(restored, m => m.type === 'closed'); await post(`/rooms/${h.code}/join`, {}, 404);
   // 超大消息在解析前关闭；另一连接验证消息洪泛限制。
   const bigClosed = new Promise(resolve => outsider.once('close', resolve)); outsider.send('x'.repeat(128 * 1024 + 1));
@@ -87,17 +101,11 @@ try {
   assert.equal(await floodClosed, 4008);
   const rateIP = `198.51.100.${1 + Math.floor(Math.random() * 200)}`;
   for (let i = 0; i < 31; i++) await post('/rooms', { passcode: 'wrong-password' }, i < 30 ? 403 : 429, origin, rateIP);
-  console.log('PASS: 真实 Worker 口令、CORS、五人上限、身份防冒用、私有定向转发、跨房间隔离、锁房重连、大小和频率限制。');
+  console.log('PASS: 真实 Worker 口令、CORS、五人上限、身份防冒用、服务端裁判、拒绝伪造局面、跨房间隔离、锁房重连、大小和频率限制。');
 
-  // 真实 RoomLink + RoomMatch + Worker：五个独立浏览器环境，无 WebRTC。
+  // 五个客户端均不加载游戏引擎，只有 Worker 发牌和裁决。
   const source = readFileSync(new URL('../../metro_wander/room_link.mjs', import.meta.url), 'utf8').replace(/export /g, '');
-  let match, hostLink; const states = new Map();
-  const publish = (ack, rejected = false, recipient) => {
-    for (const m of match.members) {
-      const state = { ...match.snapshot(m.id), ack: m.id === recipient ? ack : null, rejected: m.id === recipient && rejected };
-      if (m.id === hostLink.self) states.set(m.id, state); else hostLink.send(m.id, state);
-    }
-  };
+  const states = new Map();
   for (let i = 0; i < 5; i++) {
     const storage = new Map(); const clientIP = `203.0.113.${1 + i}`;
     const context = vm.createContext({ URL, URLSearchParams, AbortSignal, setTimeout, clearTimeout, setInterval, clearInterval,
@@ -107,22 +115,13 @@ try {
     });
     const Link = vm.runInContext(`${source}\nRoomLink;`, context);
     const link = new Link(base, {
-      identity() { if (link.host) { hostLink = link; match = new RoomMatch(metroData.stations, link.self); } },
-      roster(room) { if (link.host && match.roster(room.members.map(m => ({ ...m, online: link.online(m.id) })))) publish(); },
-      connection() { if (link.host && link.room && match.roster(link.room.members.map(m => ({ ...m, online: link.online(m.id) })))) publish(); },
-      sync() { if (!link.host) link.send(hostLink.self, { type: 'hello' }); },
-      peer(id, online) { if (!link.host && online) link.send(id, { type: 'hello' }); },
-      message(id, m) {
-        if (link.host) {
-          if (m.type === 'hello') link.send(id, { ...match.snapshot(id), synced: true });
-          if (m.type === 'command') { const ok = match.apply(id, m.command); publish(m.command.id, !ok, id); }
-        } else states.set(link.self, m);
-      }
+      state(m) { states.set(link.self, m); }
     });
-    links.push(link); await link.open(`真实玩家${i}`, i ? hostLink.identity.code : undefined, passcode);
+    links.push(link); await link.open(`真实玩家${i}`, i ? links[0].identity.code : undefined, passcode);
     await until(() => states.has(link.self), '首次状态同步');
   }
-  const synced = () => links.every(l => states.get(l.self)?.revision === match.revision);
+  const [hostLink, guest] = links;
+  const synced = () => links.every(l => states.get(l.self)?.revision === hostLink.room.revision);
   await until(synced);
   // 在真实中转上只丢弃一个自动心跳，验证普通 ping 复核和原连接复用。
   const slow = links[1], originalSocket = slow.socket, receive = originalSocket.onmessage;
@@ -136,37 +135,47 @@ try {
   assert.equal(slow.socket, originalSocket); assert.equal(slow.stats.drops, 0);
   originalSocket.onmessage = receive;
   console.log('PASS: 首次心跳回应遗漏后复核成功，五人房间保留原连接。');
+  for (const link of links) command(link.socket, 'ready', link.room.revision);
+  await until(() => hostLink.room.canStart && synced(), '全员准备');
+  command(hostLink.socket, 'start', hostLink.room.revision);
+  await until(() => hostLink.room.game && synced(), '开局');
   for (const link of links) {
-    const cmd = { id: crypto.randomUUID(), revision: match.revision, kind: 'ready' };
-    if (link.host) { assert.equal(match.apply(link.self, cmd), true); publish(); }
-    else link.send(hostLink.self, { type: 'command', command: cmd });
-    await until(() => match.ready[link.self] && synced(), '全员准备');
+    const cmd = { id: crypto.randomUUID(), revision: link.room.revision, kind: 'draw' };
+    link.signal({ type: 'command', command: cmd });
+    await until(() => link.room.ack === cmd.id && synced(), '轮流摸牌');
+    assert.equal(link.room.game.hand.length, 9);
+    link.signal({ type: 'command', command: cmd });
+    await until(() => link.room.rejected, '拒绝重复操作');
+    assert.equal(link.room.game.hand.length, 9);
   }
-  hostLink.signal({ type: 'lock', requestId: 'real-start' }); await until(() => hostLink.room.locked);
-  assert.equal(match.apply(hostLink.self, { id: crypto.randomUUID(), revision: match.revision, kind: 'start' }), true); publish(); await until(synced);
-  for (const link of links) {
-    const state = states.get(link.self); assert.equal(state.game.hand.length, 8); assert.equal(state.game.hands, undefined);
-    assert.deepEqual(Array.from(state.game.hand, c => c.id), match.game.hands[link.self].map(c => c.id));
-  }
-  for (const link of links) {
-    const cmd = { id: crypto.randomUUID(), revision: match.revision, kind: 'draw' };
-    if (link.host) { assert.equal(match.apply(link.self, cmd), true); publish(); }
-    else link.send(hostLink.self, { type: 'command', command: cmd });
-    await until(() => states.get(link.self)?.game.hand.length === 9 && synced(), '轮流摸牌');
-    if (!link.host) {
-      link.send(hostLink.self, { type: 'command', command: cmd });
-      await until(() => states.get(link.self)?.rejected, '重复操作拒绝'); assert.equal(match.game.hands[link.self].length, 9);
-    }
-  }
-  const before = JSON.stringify(match.game), guest = links[1]; guest.socket.close();
-  await until(() => match.paused, '掉线暂停');
-  await until(() => !match.paused && guest.connected && synced(), '自动恢复', 8000);
-  assert.equal(JSON.stringify(match.game), before);
-  hostLink.socket.close(); await until(() => links.slice(1).every(l => !l.online(hostLink.self)), '房主掉线通知');
-  await until(() => hostLink.connected && !match.paused && synced(), '房主恢复', 8000);
-  assert.equal(JSON.stringify(match.game), before);
-  hostLink.signal({ type: 'close' });
-  console.log('PASS: 真实五客户端准备、锁房、开局、私有手牌、轮流行动、重复命令过滤、客人及房主断线重连保留原局面。');
+  const before = JSON.stringify(hostLink.room.game);
+  hostLink.socket.close();
+  await until(() => guest.room.game.paused, '轮到离线房主立即等待');
+  await until(() => hostLink.connected && !guest.room.game.paused && synced(), '房主自动恢复', 8000);
+  assert.equal(JSON.stringify(hostLink.room.game), before);
+  guest.socket.close();
+  await until(() => !hostLink.online(guest.self), '客人暂离');
+  assert.equal(hostLink.room.game.paused, false);
+  await until(() => guest.connected && synced() && hostLink.online(guest.self), '客人自动恢复', 8000);
+  assert.equal(JSON.stringify(hostLink.room.game), before);
+  console.log('PASS: 五客户端轮流行动、重复命令过滤、房主和客人重连保留原局面。');
+
+  command(hostLink.socket, 'draw', hostLink.room.revision);
+  await until(() => guest.room.game.turn === guest.self && synced(), '轮到客人');
+  const savedHost = hostLink.identity;
+  hostLink.stop();
+  await until(() => !guest.online(savedHost.id), '房主离线');
+  command(guest.socket, 'draw', guest.room.revision);
+  await until(() => guest.room.game.turn === links[2].self, '房主离线后仍能行动');
+  assert.equal(guest.room.game.paused, false);
+  await until(() => guest.room.game.paused, '实测 30 秒宽限期到期自动暂停', 38000);
+  const resumeHost = await post(`/rooms/${savedHost.code}/join`, { ...savedHost, resume: true });
+  const back = await connect(resumeHost);
+  const current = await wait(back, m => m.synced);
+  assert.equal(current.game.hand.length, 10); assert.equal(current.game.turn, links[2].self);
+  await until(() => !guest.room.game.paused, '恢复原房主');
+  send(back, { type: 'close' });
+  console.log('PASS: 房主离线后客人仍可出手，30 秒宽限结束自动暂停，原座位恢复后继续。');
 } finally {
   for (const link of links) link.stop();
   for (const ws of sockets) ws.terminate();

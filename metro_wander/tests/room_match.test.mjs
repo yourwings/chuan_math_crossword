@@ -32,7 +32,7 @@ test('身份、过期版本、重复命令被拒绝；断线暂停，重连保�
   assert.ok(m.apply(actor,cmd));assert.equal(m.apply(actor,cmd),false);assert.equal(m.game.hands[actor].length,9);
   const saved=JSON.stringify(m.game);
   m.roster(m.members.map(p=>({...p,online:p.id!=='p2'})));
-  assert.ok(m.paused);assert.equal(action(m.game.turn,'draw'),false);
+  assert.equal(m.paused,false);assert.equal(action('p2','draw'),false);
   m.roster(m.members.map(p=>({...p,online:true})));
   assert.equal(m.paused,false);assert.equal(JSON.stringify(m.game),saved);
 });
@@ -63,4 +63,34 @@ test('重复同步同一成员名单不改变版本，不让已经选好的合�
   assert.equal(m.roster(structuredClone(m.members)),false);
   assert.equal(m.revision,revision);
   assert.ok(m.apply(m.game.turn,cmd));
+});
+
+test('离线玩家宽限不重置，轮到本人立即暂停，其他人最长继续 30 秒',()=>{
+  const {match:m,action}=setup(4);
+  const offline=m.members.map(p=>({...p,online:p.id!=='p2'}));
+  m.roster(offline,1000);
+  assert.equal(m.nextDeadline,31000);assert.equal(m.paused,false);
+  assert.ok(action('host','draw'));assert.equal(m.paused,false);
+  const saved=structuredClone(m.save());
+  m.roster(offline,30999);assert.equal(m.nextDeadline,31000);
+  assert.ok(action('p1','draw'));assert.equal(m.paused,true);
+  assert.equal(m.game.turn,'p2');assert.equal(action('p2','draw'),false);
+  const restored=RoomMatch.restore(m.stations,m.host,saved);
+  restored.roster(offline,31000);assert.equal(restored.paused,true);
+  assert.equal(restored.nextDeadline,Infinity);
+  assert.equal(restored.apply('p1',{kind:'draw',id:'late',revision:restored.revision}),false);
+  restored.roster(offline.map(p=>({...p,online:true})),32000);
+  assert.equal(restored.paused,false);assert.equal(restored.game.turn,'p1');
+});
+test('裁判从持久化数据恢复追加阶段、牌堆和去重记录，继续第二张牌',()=>{
+  const {match:m}=setup(2);
+  m.game.hands.host=[1,2,3].map(i=>({type:'station',name:'测试'+i,lines:m.game.current.lines,id:1000+i}));
+  const cmd={kind:'play',id:'first',revision:m.revision,cardId:1001};
+  assert.ok(m.apply('host',cmd));assert.equal(m.game.phase,'metro-second');
+  const restored=RoomMatch.restore(m.stations,m.host,structuredClone(m.save()));
+  for(const id of m.game.players)assert.deepEqual(restored.snapshot(id),m.snapshot(id));
+  assert.deepEqual(restored.game.deck,m.game.deck);
+  assert.equal(restored.apply('host',{...cmd,revision:restored.revision,cardId:1002}),false);
+  assert.ok(restored.apply('host',{...cmd,id:'second',revision:restored.revision,cardId:1002}));
+  assert.equal(restored.game.turn,'p1');assert.equal(restored.game.previous.name,'测试1');
 });

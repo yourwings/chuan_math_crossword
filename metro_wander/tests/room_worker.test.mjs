@@ -12,7 +12,7 @@ function env(secret) {
     } })
   } };
 }
-const request = (input, path = '/rooms') => new Request(`https://worker.example${path}`, { method: 'POST', headers: { Origin: origin }, body: JSON.stringify({ protocol: 2, ...input }) });
+const request = (input, path = '/rooms') => new Request(`https://worker.example${path}`, { method: 'POST', headers: { Origin: origin }, body: JSON.stringify({ protocol: 3, ...input }) });
 test('未配置、空口令、短口令都拒绝建房和加入，不触及房间存储', async () => {
   for (const secret of [undefined, '', 'short', ' '.repeat(8), 'x'.repeat(129)]) {
     const bindings = env(secret);
@@ -40,5 +40,5 @@ test('超大请求、无效协议与未知路径不创建房间，健康检查�
   assert.equal((await worker.fetch(request({}, '/rooms/not-a-room/join'), bindings)).status, 404);
   assert.ok(bindings.calls.every(c => c.key.startsWith('rate:')));
   const health = await (await worker.fetch(new Request('https://worker.example/health'), bindings)).json();
-  assert.deepEqual(health, { ok: true, protocol: 2, configured: true });
+  assert.deepEqual(health, { ok: true, protocol: 3, configured: true });
 });

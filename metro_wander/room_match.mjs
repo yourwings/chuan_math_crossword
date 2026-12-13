@@ -1,16 +1,33 @@
 import { BattleGame, createDeck } from './battle_engine.mjs';
 
-// 房主是唯一裁判；连接身份决定操作座位，每份快照只包含接收者自己的手牌。
+const GRACE_MS = 30000;
+// 仅在房间服务中裁决。存档含全部手牌，只有 snapshot 可以发送给玩家。
 export class RoomMatch {
   constructor(stations, host) {
     this.stations = stations; this.host = host; this.members = []; this.ready = {};
     this.game = null; this.round = 0; this.revision = 0; this.event = null; this.seen = new Set();
   }
-  roster(members) {
-    const next = members.map(p => ({ id: p.id, name: p.name, online: !!p.online }));
-    const updated = this.game
-      // 已开局的座位不能被信令层的临时名单覆盖。
-      ? this.members.map(p => ({ ...p, online: !!next.find(n => n.id === p.id)?.online })) : next;
+  save() {
+    const { members, ready, round, revision, event, seen } = this;
+    // 随机函数和类原型不能写入 Durable Object，恢复时不能重新洗牌。
+    const { random, ...cards } = this.game || {};
+    return { members, ready, round, revision, event, seen: [...seen], game: this.game ? cards : null };
+  }
+  static restore(stations, host, saved) {
+    const match = new RoomMatch(stations, host);
+    if (!saved) return match;
+    const game = saved.game && Object.assign(Object.create(BattleGame.prototype), saved.game, { random: Math.random });
+    return Object.assign(match, saved, { game, seen: new Set(saved.seen) });
+  }
+  roster(members, now = Date.now()) {
+    const seats = this.game ? this.members : members;
+    const updated = seats.map(({ id, name, graceUntil }) => {
+      const online = !!members.find(p => p.id === id)?.online;
+      const active = this.game && !this.game.finished && !this.game.rankings.includes(id);
+      // 0 表示宽限已到。其他人的加入、重连、心跳不能重置计时。
+      const until = !online && active ? (graceUntil ?? now + GRACE_MS) : null;
+      return { id, name, online, graceUntil: until !== null && until <= now ? 0 : until };
+    });
     // 心跳后的同步或重复名单不应改变版本、打断正在提交的行动。
     if (JSON.stringify(updated) === JSON.stringify(this.members)) return false;
     this.members = updated;
@@ -18,12 +35,21 @@ export class RoomMatch {
     this.revision++;
     return true;
   }
-  get paused() { return !!this.game && !this.game.finished && this.members.some(p => !p.online && !this.game.rankings.includes(p.id)); }
+  get paused() {
+    const g = this.game;
+    return !!g && !g.finished && this.members.some(p => !p.online && !g.rankings.includes(p.id)
+      && (g.turn === p.id || !p.graceUntil));
+  }
+  get nextDeadline() {
+    return Math.min(...this.members.map(p => p.graceUntil || Infinity));
+  }
   get canStart() { return (!this.game || this.game.finished) && this.members.length >= 2 && this.members.every(p => p.online && this.ready[p.id]); }
   apply(actor, cmd) {
-    if (!cmd || typeof cmd.id !== 'string' || cmd.id.length > 100 || !this.members.some(p => p.id === actor && p.online)) return false;
+    if (!cmd || typeof cmd.id !== 'string' || !cmd.id || cmd.id.length > 100 || !this.members.some(p => p.id === actor && p.online)) return false;
     const key = `${actor}:${cmd.id}`;
-    if (this.seen.has(key) || cmd.revision !== this.revision) return false;
+    if (this.seen.has(key) || !Number.isSafeInteger(cmd.revision) || cmd.revision > this.revision) return false;
+    // 允许多位玩家同时准备；开局、出牌必须基于当前版本。
+    if (cmd.kind === 'ready' ? cmd.revision < (this.event?.revision ?? 0) : cmd.revision !== this.revision) return false;
     if (cmd.kind === 'ready') {
       if (this.game && !this.game.finished || this.ready[actor]) return false;
       this.ready[actor] = true;
@@ -46,7 +72,7 @@ export class RoomMatch {
       if (!result) return false;
       this.event = { kind: cmd.kind, actor, revision: this.revision + 1, card: cmd.kind === 'play' ? result.card : null, movement: result.movement || null };
     }
-    this.seen.add(key); if (this.seen.size > 1000) this.seen.delete(this.seen.values().next().value);
+    this.seen.add(key); if (this.seen.size > 128) this.seen.delete(this.seen.values().next().value);
     this.revision++; return true;
   }
   snapshot(actor) {

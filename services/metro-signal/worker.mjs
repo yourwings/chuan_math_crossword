@@ -1,4 +1,7 @@
-// 保存房间成员；只定向转发对局消息，不持久化手牌。房主浏览器负责裁判。
+// 每个房间由独立的 Durable Object 串行裁决。浏览器只能提交自己的操作。
+import { RoomMatch } from '../../metro_wander/room_match.mjs';
+import { metroData } from '../../metro_wander/metro_data.js';
+const PROTOCOL = 3;
 const json = (value, status = 200) => Response.json(value, { status });
 const id = () => crypto.randomUUID();
 const label = value => String(value || '朋友').trim().slice(0, 16) || '朋友';
@@ -30,7 +33,7 @@ async function body(request) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url), origin = request.headers.get('Origin');
-    if (url.pathname === '/health' && request.method === 'GET') return json({ ok: true, protocol: 2, configured: configured(env) });
+    if (url.pathname === '/health' && request.method === 'GET') return json({ ok: true, protocol: PROTOCOL, configured: configured(env) });
     const allowed = String(env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim());
     if (!origin || !allowed.includes(origin)) return json({ error: '此网页尚未获准连接，请配置 ALLOWED_ORIGINS' }, 403);
     const cors = { 'Access-Control-Allow-Origin': origin, 'Vary': 'Origin', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Cache-Control': 'no-store' };
@@ -53,7 +56,7 @@ export default {
       let input;
       if (create || join) {
         input = await body(request);
-        if (input?.protocol !== 2) return new Response(JSON.stringify({ error: '游戏已更新，请刷新网页后重试。' }), { status: 426, headers: { ...cors, 'Content-Type': 'application/json' } });
+        if (input?.protocol !== PROTOCOL) return new Response(JSON.stringify({ error: '游戏已更新，请刷新网页后重试。' }), { status: 426, headers: { ...cors, 'Content-Type': 'application/json' } });
         const secret = env.FAMILY_PASSCODE;
         if (!configured(env)) {
           return new Response(JSON.stringify({ error: '家庭口令尚未配置，请维护者运行 npm run setup:online 完成设置。' }), { status: 503, headers: { ...cors, 'Content-Type': 'application/json' } });
@@ -73,7 +76,7 @@ export default {
         const room = env.ROOMS.get(env.ROOMS.idFromName(`room:${path[1]}`));
         const target = new URL(`https://room/${path[2]}`); target.search = url.search;
         // 家庭口令只在入口校验，不转存到房间或透传给其他玩家。
-        response = await room.fetch(join ? new Request(target, { method: 'POST', body: JSON.stringify({ name: input.name, id: input.id, token: input.token }) }) : new Request(target, request));
+        response = await room.fetch(join ? new Request(target, { method: 'POST', body: JSON.stringify({ name: input.name, id: input.id, token: input.token, resume: input.resume === true }) }) : new Request(target, request));
       }
     } catch { response = json({ error: '请求格式错误或服务暂不可用' }, 400); }
     if (response.status === 101) return response;
@@ -101,94 +104,136 @@ export class SignalRoom {
       if (url.pathname === '/create') {
         if (room) return json({ error: '房间码已占用' }, 409);
         const input = await body(request), host = { id: id(), token: id(), name: label(input.name) };
-        room = { protocol: 2, code: input.code, host: host.id, members: [host], locked: false, expires: Date.now() + TTL };
+        room = { protocol: PROTOCOL, code: input.code, host: host.id, members: [host], locked: false, expires: Date.now() + TTL };
         await this.ctx.storage.put('room', room); await this.ctx.storage.setAlarm(room.expires);
-        return json({ protocol: 2, code: room.code, id: host.id, token: host.token, host: host.id });
+        return json({ protocol: PROTOCOL, code: room.code, id: host.id, token: host.token, host: host.id });
       }
       if (!room) return json({ error: '房间不存在或已过期' }, 404);
-      if (room.protocol !== 2) return json({ error: '这是旧版房间，请房主刷新网页并创建新房间。' }, 409);
+      if (room.protocol !== PROTOCOL) return json({ error: '这是旧版房间，请房主刷新网页并创建新房间。' }, 409);
       if (url.pathname === '/join') {
         const input = await body(request);
         const existing = room.members.find(m => m.id === input.id && m.token === input.token);
-        if (existing) return json({ protocol: 2, code: room.code, id: existing.id, token: existing.token, host: room.host });
+        if (existing) return json({ protocol: PROTOCOL, code: room.code, id: existing.id, token: existing.token, host: room.host });
+        if (input.resume) return json({ error: '原座位已失效，请重新加入房间。' }, 409);
         if (room.locked) return json({ error: '本房间已开局，请等待房主创建新房间' }, 409);
         if (room.members.length >= 5) return json({ error: '房间已满（最多 5 人）' }, 409);
         const member = { id: id(), token: id(), name: label(input.name) };room.members.push(member);
-        await this.ctx.storage.put('room', room);this.broadcast(room);
-        return json({ protocol: 2, code: room.code, id: member.id, token: member.token, host: room.host });
+        await this.update(room);
+        return json({ protocol: PROTOCOL, code: room.code, id: member.id, token: member.token, host: room.host });
       }
       if (url.pathname === '/socket') {
         const member = room.members.find(m => m.id === url.searchParams.get('id') && m.token === url.searchParams.get('token'));
         if (!member || request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return json({ error: '连接身份无效' }, 403);
-        for (const old of this.ctx.getWebSockets()) if (old.deserializeAttachment()?.id === member.id) old.close(4001, 'replaced');
+        for (const old of this.ctx.getWebSockets()) {
+          if (old.deserializeAttachment()?.id !== member.id) continue;
+          old.serializeAttachment(null);
+          if (old.readyState === 1) old.close(4001, 'replaced');
+        }
         const pair = new WebSocketPair(), [client, server] = Object.values(pair);
         this.ctx.acceptWebSocket(server);
         server.serializeAttachment({ id: member.id, window: Date.now(), count: 0 });
-        this.broadcast(room);
+        await this.update(room, server);
         return new Response(null, { status: 101, webSocket: client });
       }
       return json({ error: '接口不存在' }, 404);
     });
   }
-  roster(room) {
-    const online = new Set(this.ctx.getWebSockets().filter(w => w.readyState === 1).map(w => w.deserializeAttachment()?.id));
-    return { type: 'room', code: room.code, host: room.host, locked: room.locked,
-      members: room.members.map(m => ({ id: m.id, name: m.name, online: online.has(m.id) })) };
+  // 调用方持有 blockConcurrencyWhile。每次从已提交的存档恢复，休眠和实例重启不影响局面。
+  async update(room, requester = null, message = null, alarm = false) {
+    const online = new Map();
+    for (const socket of this.ctx.getWebSockets()) {
+      const seat = socket.deserializeAttachment()?.id;
+      if (socket.readyState === 1 && room.members.some(m => m.id === seat)) online.set(seat, socket);
+    }
+    const actor = requester?.deserializeAttachment()?.id;
+    if (requester && online.get(actor) !== requester) return;
+    const match = RoomMatch.restore(metroData.stations, room.host, room.match);
+    const previousDeadline = match.nextDeadline;
+    const removing = message?.type === 'remove' && actor === room.host && !room.locked && message.id !== actor;
+    if (removing) {
+      room.members = room.members.filter(m => m.id !== message.id);
+      online.delete(message.id);
+    }
+    const changed = match.roster(room.members.map(({ id, name }) => ({ id, name, online: online.has(id) })));
+    const cmd = message?.type === 'command' ? message.command : null;
+    const accepted = cmd && match.apply(actor, cmd);
+    if (changed || accepted) {
+      room.match = match.save();
+      room.locked = !!match.game;
+      // 同一笔写入同时保存锁房状态、操作去重记录与牌局，写入成功后才发送结果。
+      await this.ctx.storage.put('room', room);
+    }
+    if (alarm || previousDeadline !== match.nextDeadline) {
+      await this.ctx.storage.setAlarm(Math.min(room.expires, match.nextDeadline));
+    }
+    if (removing) {
+      for (const socket of this.ctx.getWebSockets()) {
+        if (socket.readyState === 1 && socket.deserializeAttachment()?.id === message.id) {
+          send(socket, { type: 'removed' }); socket.close(4003, 'removed');
+        }
+      }
+    }
+    for (const [seat, socket] of online) {
+      const mine = requester === socket;
+      if (!changed && !accepted && !mine) continue;
+      if (!changed && message?.type === 'sync' && message.revision === match.revision) continue;
+      const snapshot = match.snapshot(seat);
+      if (!snapshot) continue;
+      if (mine && cmd) { snapshot.ack = cmd.id; snapshot.rejected = !accepted; }
+      if (mine && (!message || message.type === 'sync')) snapshot.synced = true;
+      send(socket, snapshot);
+    }
   }
-  broadcast(room) { const value = this.roster(room); for (const ws of this.ctx.getWebSockets()) send(ws, value); }
   async webSocketMessage(ws, raw) {
     if (ws.readyState !== 1) return;
     if (typeof raw !== 'string' || new TextEncoder().encode(raw).length > MAX_MESSAGE) { ws.close(1009, 'too large'); return; }
     const attachment = ws.deserializeAttachment();
     if (!attachment) return;
     if (Date.now() - attachment.window > 10000) { attachment.window = Date.now(); attachment.count = 0; }
-    attachment.count++;ws.serializeAttachment(attachment);
+    attachment.count++; ws.serializeAttachment(attachment);
     if (attachment.count > 100) { ws.close(4008, 'rate limit'); return; }
-    let m;try { m = JSON.parse(raw); } catch { return; }
-    if (!m || typeof m !== 'object') return;
-    if (m.type === 'ping') { send(ws, { type: 'pong' });return; }
+    let m; try { m = JSON.parse(raw); } catch { return; }
+    if (m?.type === 'ping') { send(ws, { type: 'pong' }); return; }
+    if (!['command', 'sync', 'remove', 'close'].includes(m?.type)) return;
+    if (m.type === 'command') {
+      const cmd = m.command;
+      if (!cmd || typeof cmd.id !== 'string' || !cmd.id || cmd.id.length > 100 ||
+          !Number.isSafeInteger(cmd.revision) || !['ready', 'start', 'play', 'draw', 'end'].includes(cmd.kind) ||
+          (cmd.kind === 'play' && !Number.isSafeInteger(cmd.cardId))) return;
+    }
     await this.ctx.blockConcurrencyWhile(async () => {
+      if (ws.readyState !== 1 || !ws.deserializeAttachment()) return;
       const room = await this.ctx.storage.get('room');
-      if (!room || room.expires <= Date.now()) { await this.expire();return; }
-      const from = attachment.id;
-      if (!room.members.some(p => p.id === from)) return;
-      if (m.type === 'relay') {
-        const target = room.members.find(p => p.id === m.to);
-        if (!target || target.id === from || !m.data || typeof m.data !== 'object') return;
-        let data;
-        if (from === room.host) {
-          if (m.data.type !== 'state' || m.data.self !== target.id || m.data.host !== room.host || !Number.isSafeInteger(m.data.revision)) return;
-          data = m.data;
-        } else {
-          if (target.id !== room.host) return;
-          if (m.data.type === 'hello') data = { type: 'hello' };
-          else if (m.data.type === 'command') {
-            const cmd = m.data.command;
-            if (!cmd || typeof cmd.id !== 'string' || cmd.id.length > 100 || !Number.isSafeInteger(cmd.revision) || !['ready', 'start', 'play', 'draw', 'end'].includes(cmd.kind)) return;
-            if (cmd.kind === 'play' && !Number.isSafeInteger(cmd.cardId)) return;
-            data = { type: 'command', command: { id: cmd.id, revision: cmd.revision, kind: cmd.kind, ...(cmd.kind === 'play' ? { cardId: cmd.cardId } : {}) } };
-          } else return;
-        }
-        for (const socket of this.ctx.getWebSockets()) if (socket.readyState === 1 && socket.deserializeAttachment()?.id === target.id) send(socket, { type: 'relay', from, data });
-      } else if (m.type === 'lock' && from === room.host) {
-        room.locked = true;await this.ctx.storage.put('room', room);this.broadcast(room);send(ws, { type: 'locked', requestId: m.requestId });
-      } else if (m.type === 'remove' && from === room.host && !room.locked && m.id !== room.host) {
-        room.members = room.members.filter(p => p.id !== m.id);await this.ctx.storage.put('room', room);
-        for (const socket of this.ctx.getWebSockets()) if (socket.deserializeAttachment()?.id === m.id) { send(socket, { type: 'removed' });socket.close(4003, 'removed'); }
-        this.broadcast(room);
-      } else if (m.type === 'close' && from === room.host) await this.expire();
-      else if (m.type === 'sync') this.broadcast(room);
+      if (!room || room.expires <= Date.now()) return this.expire();
+      if (room.protocol !== PROTOCOL) { ws.close(4004, 'upgrade'); return; }
+      if (m.type === 'close') {
+        if (attachment.id === room.host) await this.expire();
+        return;
+      }
+      await this.update(room, ws, m);
     });
   }
   async webSocketClose(ws, code) {
     try { ws.close(code === 1000 ? 1000 : 4000, 'closed'); } catch { /* closed already */ }
-    const room = await this.ctx.storage.get('room');if(room)this.broadcast(room);
+    await this.ctx.blockConcurrencyWhile(async () => {
+      const room = await this.ctx.storage.get('room');
+      if (room?.protocol === PROTOCOL) await this.update(room);
+    });
   }
   async webSocketError(ws) { await this.webSocketClose(ws, 4000); }
   async expire() {
-    for (const ws of this.ctx.getWebSockets()) { send(ws, { type: 'closed' });ws.close(4004, 'room expired'); }
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws.readyState === 1) { send(ws, { type: 'closed' }); ws.close(4004, 'room expired'); }
+    }
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
   }
-  async alarm() { await this.expire(); }
+  async alarm() {
+    await this.ctx.blockConcurrencyWhile(async () => {
+      const room = await this.ctx.storage.get('room');
+      if (!room || room.expires <= Date.now()) return this.expire();
+      if (room.protocol === PROTOCOL) await this.update(room, null, null, true);
+      else await this.ctx.storage.setAlarm(room.expires);
+    });
+  }
 }

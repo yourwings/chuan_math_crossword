@@ -10,19 +10,53 @@ const source=readFileSync(new URL('../room_battle.mjs',import.meta.url),'utf8').
 const html=readFileSync(new URL('../room_battle.html',import.meta.url),'utf8');
 const flush=async()=>{for(let i=0;i<80;i++)await Promise.resolve();};
 function setup() {
-  let seq=0;const links=[];const newId=()=>String(++seq).padStart(32,'0');let locked=false;
-  function roster(){const value={type:'room',host:'p0',code:'123456',locked,members:links.map((l,i)=>({id:`p${i}`,name:l.name,online:l.connected}))};for(const l of links)if(l.connected){l.room=value;l.hooks.roster(value);}}
+  let seq=0;const links=[];const newId=()=>String(++seq).padStart(32,'0');
+  const match=new RoomMatch(metroData.stations,'p0');
+  function publish(sender,cmd,rejected=false) {
+    for(const link of links)if(link.connected) {
+      const value=match.snapshot(link.self);
+      if(link===sender){
+        if(cmd){value.ack=cmd.id;value.rejected=rejected;}
+        else value.synced=true;
+      }
+      link.deliver(value);
+    }
+  }
+  function roster(sender) {
+    match.roster(links.map(l=>({id:l.self,name:l.name,online:l.connected})));
+    publish(sender);
+  }
+  function setHand(id,cards) {
+    match.game.turn=id;
+    match.game.hands[id]=cards.map(c=>({...c,type:'station',lines:match.game.current.lines}));
+    match.revision++;publish();
+  }
   class Link {
-    constructor(url,hooks){this.url=url;this.hooks=hooks;this.peers=new Map();this.stopped=false;}
+    constructor(url,hooks){this.url=url;this.hooks=hooks;this.stopped=false;}
     get self(){return this.identity.id;}
-    get host(){return this.self==='p0';}
-    async open(name,code){this.name=name;this.connected=true;this.identity={id:`p${links.length}`,host:'p0',code:'123456'};links.push(this);this.hooks.identity(this.identity);this.hooks.connection(true);roster();for(const l of links)if(l!==this&&(!l.host!==!this.host)){this.hooks.peer(l.self,true);l.hooks.peer(this.self,true);} }
-    online(id){return links.some(l=>l.self===id&&l.connected);}
-    send(id,value){if(!this.connected)return false;const remote=links.find(l=>l.self===id&&l.connected);if(!remote)return false;if(this.dropState&&value.type==='state'){this.dropState=false;return true;}const copy=structuredClone(value);queueMicrotask(()=>remote.hooks.message(this.self,copy));return true;}
-    signal(m){if(m.type==='lock'){locked=true;roster();queueMicrotask(()=>this.hooks.locked(m.requestId));}return true;}
-    tick(){} retry(){} stop(){this.stopped=true;this.connected=false;}
-    offline(){this.connected=false;this.hooks.connection(false);links[0].hooks.peer(this.self,false);this.hooks.peer('p0',false);roster();}
-    restore(){this.connected=true;this.hooks.connection(true);roster();links[0].hooks.peer(this.self,true);this.hooks.peer('p0',true);}
+    async open(name){
+      this.name=name;this.connected=true;this.identity={id:`p${links.length}`,host:'p0',code:'123456'};
+      links.push(this);this.hooks.identity(this.identity);this.hooks.connection(true);roster(this);
+    }
+    deliver(value){
+      if(this.dropState){this.dropState=false;return;}
+      queueMicrotask(()=>this.hooks.state(value));
+    }
+    signal(m){
+      if(!this.connected)return false;
+      if(m.type==='command'){
+        const ok=match.apply(this.self,m.command);
+        publish(this,m.command,!ok);
+      }else if(m.type==='sync'&&m.revision!==match.revision)this.deliver({...match.snapshot(this.self),synced:true});
+      return true;
+    }
+    tick(){} retry(){this.signal({type:'sync'});} stop(){this.stopped=true;this.connected=false;}
+    offline(){
+      this.connected=false;this.hooks.connection(false);
+      for(const l of links)if(l.connected)l.hooks.peer(this.self,false);
+      roster();
+    }
+    restore(){this.connected=true;this.hooks.connection(true);roster(this);}
   }
   function page(){
     class Element {
@@ -33,7 +67,7 @@ function setup() {
     const nodes=new Map([...html.matchAll(/id="([^"]+)"/g)].map(([,id])=>[id,new Element()]));
     const timeouts=new Map();let timer=0;const panel=new Element();
     const map={moves:[],previews:[],animate(m){this.moves.push(m);return this.wait||null;},locate(){},clearPreview(){},preview(n){this.previews.push(n);},hold(){this.wait=new Promise(r=>this.finish=r);}};
-    const context=vm.createContext({RoomMatch,RoomLink:Link,newId,metroData,network,SIGNAL_URL:'https://example.workers.dev',toCanvas:()=>Promise.resolve(),createRouteMap:()=>map,URL,URLSearchParams,
+    const context=vm.createContext({RoomLink:Link,newId,network,SIGNAL_URL:'https://example.workers.dev',toCanvas:()=>Promise.resolve(),createRouteMap:()=>map,URL,URLSearchParams,
       location:{hostname:'example.github.io',href:'https://example.github.io/project/metro_wander/room_battle.html',hash:''},
       document:{getElementById:id=>nodes.get(id),createElement:()=>new Element(),querySelector:()=>panel,addEventListener(){}},window:{addEventListener(){}},navigator:{},
       setTimeout:fn=>{timeouts.set(++timer,fn);return timer;},clearTimeout:id=>timeouts.delete(id),console});
@@ -43,24 +77,23 @@ function setup() {
   const pages=[];
   async function connect(n=5){for(let i=0;i<n;i++){const p=page();pages.push(p);p.nodes.get('family-passcode').value='test-family';p.nodes.get('player-name').value=`朋友${i}`;p.nodes.get('room-code').value='123456';await p.click(i?'join-room':'create-room');await flush();}}
   async function start(n=5){await connect(n);for(const p of pages){p.click('ready-button');await flush();}pages[0].click('start-button');await flush();}
-  return{pages,links,connect,start};
+  return{pages,links,connect,start,match,setHand};
 }
 test('五页面房间码加入、全员准备、房主开局，手牌与回合一致',async()=>{
   const s=setup();await s.start();
   for(const p of s.pages){assert.equal(p.nodes.get('player-hand').children.length,8);assert.equal(p.nodes.get('members').children.length,5);assert.equal(p.run('state.game.finished'),false);}
   assert.match(s.pages[0].nodes.get('invite-url').value,/\/project\/metro_wander\/room_battle.html#room=123456$/);
-  assert.equal(s.pages[0].run('match.game.players.length'),5);
+  assert.equal(s.match.game.players.length,5);
   for(let i=0;i<5;i++){assert.equal(s.pages[i].nodes.get('draw-card-btn').disabled,false);s.pages[i].click('draw-card-btn');await flush();}
   for(const p of s.pages){assert.equal(p.nodes.get('player-hand').children.length,9);assert.equal(p.run('state.game.turn'),'p0');}
 });
-test('断线暂停全部未完成玩家，重连不重新发牌；丢失回应可同步恢复',async()=>{
-  const s=setup();await s.start(3);const saved=s.pages[0].run('JSON.stringify(match.game)');
-  s.links[1].offline();await flush();assert.equal(s.pages[0].nodes.get('draw-card-btn').disabled,true);
-  s.links[1].restore();await flush();assert.equal(s.pages[0].run('JSON.stringify(match.game)'),saved);
+test('未轮到离线玩家时可继续出牌，重连不重新发牌；丢失回应可同步恢复',async()=>{
+  const s=setup();await s.start(3);const saved=JSON.stringify(s.match.game);
+  s.links[1].offline();await flush();assert.equal(s.pages[0].nodes.get('draw-card-btn').disabled,false);
+  s.links[1].restore();await flush();assert.equal(JSON.stringify(s.match.game),saved);
   s.pages[0].click('draw-card-btn');await flush();
-  // 丢弃发给操作玩家的快照，再主动 hello 同步，不重发摸牌命令。
-  const original=s.links[0].send.bind(s.links[0]);let dropped=false;
-  s.links[0].send=(id,value)=>{if(id==='p1'&&value.type==='state'&&!dropped){dropped=true;return true;}return original(id,value);};
+  // 操作已在服务器执行，丢失确认时只拉取结果。
+  s.links[1].dropState=true;
   s.pages[1].click('draw-card-btn');await flush();assert.equal(s.pages[1].run('pending'),true);
   for(const cb of [...s.pages[1].timeouts.values()])cb();await flush();
   assert.equal(s.pages[1].run('pending'),false);assert.equal(s.pages[1].nodes.get('player-hand').children.length,9);
@@ -68,7 +101,7 @@ test('断线暂停全部未完成玩家，重连不重新发牌；丢失回应�
 test('选牌预览地图、动画中不可操作；前三名完成后其余继续，最终显示全部排名',async()=>{
   const s=setup();await s.start();const [host]=s.pages;
   for(let i=0;i<4;i++){
-    host.run(`match.game.hands.p${i}=[{id:${999+i},name:'终点${i}',type:'station',lines:match.game.current.lines}];match.revision++;publish();`);await flush();
+    s.setHand(`p${i}`,[{id:999+i,name:`终点${i}`}]);await flush();
     const p=s.pages[i];p.nodes.get('player-hand').children[0].click();assert.equal(p.map.previews.at(-1),`终点${i}`);
     for(const page of s.pages)page.map.hold();
     p.click('play-metro-btn');await flush();assert.equal(p.run('animating'),true);assert.equal(p.nodes.get('game-result').open,false);
@@ -92,12 +125,12 @@ test('完整五页面对战到结算，手牌、位置、版本与排名一致',
 // 手机可立即连出两张牌，平板的第一段动画仍未结束。
 for (const actor of ['p0', 'p1']) test(`快速连出两张地铁牌：${actor} 操作，另一端动画卡住也立即同步回合`, async () => {
   const s=setup();await s.start(2);const [host]=s.pages;
-  host.run(`match.game.turn='${actor}';match.game.phase='start';match.game.hands.${actor}=[0,1,2].map(i=>({id:900+i,type:'station',name:'站'+i,lines:match.game.current.lines}));match.revision++;publish();`);await flush();
+  s.setHand(actor,[0,1,2].map(i=>({id:900+i,name:'站'+i})));await flush();
   const player=s.pages[Number(actor.slice(1))], observer=s.pages[actor==='p0'?1:0];
   observer.map.hold();
   for(let i=0;i<2;i++){player.nodes.get('player-hand').children[0].click();player.click('play-metro-btn');await flush();}
   const next=actor==='p0'?'p1':'p0';
-  for(const page of s.pages){assert.equal(page.run('state.game.turn'),next);assert.equal(page.run('state.revision'),host.run('match.revision'));assert.equal(page.run('state.game.current.name'),'站1');}
+  for(const page of s.pages){assert.equal(page.run('state.game.turn'),next);assert.equal(page.run('state.revision'),s.match.revision);assert.equal(page.run('state.game.current.name'),'站1');}
   // 卡住的动画到期后解锁；迟到的旧动画不能回滚局面。
   for(const cb of [...observer.timeouts.values()])cb();await flush();
   assert.equal(observer.run('animating'),false);assert.equal(observer.run('active()'),true);
@@ -105,32 +138,32 @@ for (const actor of ['p0', 'p1']) test(`快速连出两张地铁牌：${actor} �
 });
 test('即使最终回合通知丢失，心跳校准也能恢复，不重复摸牌',async()=>{
   const s=setup();await s.start(2);const [host,guest]=s.pages;
-  s.links[0].dropState=true;host.click('draw-card-btn');await flush();
+  s.links[1].dropState=true;host.click('draw-card-btn');await flush();
   assert.equal(guest.run('state.game.turn'),'p0');
-  s.links[1].hooks.sync();await flush();
+  guest.run('lastStateAt=0');s.links[1].hooks.sync();await flush();
   assert.equal(guest.run('state.game.turn'),'p1');assert.equal(guest.run('state.revision'),host.run('state.revision'));
   assert.equal(host.run('state.game.hand.length'),9);
 });
 test('先前的同步回应不能提前解锁正在提交的命令',async()=>{
   const s=setup();await s.start(2);s.pages[0].click('draw-card-btn');await flush();const guest=s.pages[1];
-  s.links[1].send=()=>true;guest.click('draw-card-btn');
+  s.links[1].signal=()=>true;guest.click('draw-card-btn');
   guest.run('receiveState({...state,synced:true})');
   assert.equal(guest.run('pending'),true);assert.equal(guest.run('active()'),false);
 });
 test('短暂断开立即禁止提交，自动恢复后保留已选车票，不闪断线警告',async()=>{
   const s=setup();await s.start(2);const [host,guest]=s.pages;
-  host.run("match.game.hands.p0.unshift({id:990,type:'station',name:'换乘站',lines:match.game.current.lines});match.revision++;publish();");await flush();
+  s.setHand('p0',[{id:990,name:'换乘站'},{id:991,name:'终点'}]);await flush();
   host.nodes.get('player-hand').children[0].click();
-  s.links[1].offline();await flush();
+  s.links[0].offline();await flush();
   assert.equal(host.nodes.get('play-metro-btn').disabled,true);
   for(const p of s.pages) assert.equal(p.nodes.get('connection-status').classes.has('offline'),false);
-  s.links[1].restore();await flush();
+  s.links[0].restore();await flush();
   assert.equal(host.run('selected?.id'),990);assert.equal(host.nodes.get('play-metro-btn').disabled,false);
   for(const p of [host,guest]){assert.equal(p.timeouts.size,0);assert.match(p.nodes.get('connection-status').textContent,/已连接/);}
 });
 test('持续断网区分本机与对方，恢复后清提示；本机离线不重复记作房主离线',async()=>{
   const s=setup();await s.start(2);const [host,guest]=s.pages;
-  s.links[1].offline();await flush();
+  host.click('draw-card-btn');await flush();s.links[1].offline();await flush();
   for(const p of s.pages)for(const cb of [...p.timeouts.values()])cb();
   assert.match(host.nodes.get('connection-status').textContent,/其他玩家/);
   assert.match(guest.nodes.get('connection-status').textContent,/本机/);
@@ -138,15 +171,15 @@ test('持续断网区分本机与对方，恢复后清提示；本机离线不�
   s.links[1].restore();await flush();
   for(const p of s.pages)assert.equal(p.nodes.get('connection-status').classes.has('offline'),false);
 });
-test('房主页面暂停处理时提示等待房主，恢复同步后不重复执行动作',async()=>{
+test('迟到的服务器确认不会导致重复操作或提前解锁',async()=>{
   const s=setup();await s.start(2);const [host,guest]=s.pages;
   host.click('draw-card-btn');await flush();
-  const original=s.links[0].hooks.message,queue=[];
-  s.links[0].hooks.message=(...args)=>queue.push(args);
+  const original=s.links[1].hooks.state,queue=[];
+  s.links[1].hooks.state=(...args)=>queue.push(args);
   guest.click('draw-card-btn');await flush();
   guest.timeouts.get(guest.run('pendingTimer'))();await flush();
   guest.timeouts.get(guest.run('noticeTimer'))();
-  assert.match(guest.nodes.get('connection-status').textContent,/等待房主同步/);
+  assert.match(guest.nodes.get('connection-status').textContent,/恢复最新局面/);
   assert.equal(guest.run('active()'),false);
   for(const args of queue)original(...args);await flush();
   assert.equal(guest.run('state.game.hand.length'),9);assert.equal(guest.run('syncing'),false);
@@ -155,7 +188,7 @@ test('房主页面暂停处理时提示等待房主，恢复同步后不重复�
 test('空闲校准和重复名单不替换手牌按钮；连接详情不包含身份凭据',async()=>{
   const s=setup();await s.start(2);const guest=s.pages[1];
   const before=guest.nodes.get('player-hand').children[0];
-  s.links[1].hooks.sync();s.links[1].hooks.roster(s.links[1].room);await flush();
+  s.links[1].signal({type:'sync'});await flush();
   assert.equal(guest.nodes.get('player-hand').children[0],before);
   s.links[1].stats={rtt:180,drops:1,recoveredProbes:2,lastIssue:'连接关闭（1006）'};
   guest.nodes.get('network-details').hidden=true;guest.click('network-info');
@@ -165,11 +198,23 @@ test('空闲校准和重复名单不替换手牌按钮；连接详情不包含�
 
 test('旧动画迟到完成、重复及过期快照都不能解锁新动画或回滚回合',async()=>{
   const s=setup();await s.start(2);const [host,guest]=s.pages;
-  host.run("match.game.hands.p0=[0,1,2].map(i=>({id:900+i,type:'station',name:'站'+i,lines:match.game.current.lines}));match.revision++;publish();");await flush();
+  s.setHand('p0',[0,1,2].map(i=>({id:900+i,name:'站'+i})));await flush();
   guest.map.hold();host.nodes.get('player-hand').children[0].click();host.click('play-metro-btn');await flush();
   guest.run('var olderState=state');const finishOld=guest.map.finish;
   guest.map.hold();host.nodes.get('player-hand').children[0].click();host.click('play-metro-btn');await flush();
   finishOld();await flush();guest.run('receiveState({...state,synced:true});receiveState(olderState)');
   assert.equal(guest.run('animating'),true);assert.equal(guest.run('state.game.turn'),'p1');assert.equal(guest.map.moves.length,2);
   guest.map.finish();await flush();assert.equal(guest.run('active()'),true);
+});
+test('房主离线后客人可继续，轮到房主时自动暂停并保留座位',async()=>{
+  const s=setup();await s.start(2);const [host,guest]=s.pages;
+  host.click('draw-card-btn');await flush();
+  s.links[0].offline();await flush();
+  assert.equal(guest.run('active()'),true);
+  guest.click('draw-card-btn');await flush();
+  assert.equal(guest.run('state.game.turn'),'p0');
+  assert.equal(guest.run('state.game.paused'),true);
+  s.links[0].restore();await flush();
+  assert.equal(host.run('active()'),true);
+  assert.equal(host.run('state.game.counts.p1'),9);
 });

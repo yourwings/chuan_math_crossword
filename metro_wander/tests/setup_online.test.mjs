@@ -36,7 +36,7 @@ async function fixture(t) {
     }
     return {code:0,stdout:JSON.stringify([{name:'FAMILY_PASSCODE'}])};
   };
-  const opts={root,ask:async()=> 'https://play.example.com/project/',run,log:m=>logs.push(m),env:{},fetchFn:async(url,init)=>({ok:true,json:async()=>({ok:true,protocol:2,configured:true}),headers:new Headers({'Access-Control-Allow-Origin':init.headers?.Origin||''})})};
+  const opts={root,ask:async()=> 'https://play.example.com/project/',run,log:m=>logs.push(m),env:{},fetchFn:async(url,init)=>({ok:true,json:async()=>({ok:true,protocol:3,configured:true}),headers:new Headers({'Access-Control-Allow-Origin':init.headers?.Origin||''})})};
   return{root,configPath,config,front,calls,logs,run,opts};
 }
 test('已登录时一次部署并回写两个配置，保留原有允许来源',async t=>{
@@ -87,7 +87,7 @@ test('首次部署提示通过 Secret 设置口令，后续部署不覆盖；设
 });
 test('在线检查发现口令长度无效时明确要求重设，不报配置完成',async t=>{
   const f=await fixture(t);
-  await assert.rejects(setupOnline({...f.opts,fetchFn:async()=>({ok:true,json:async()=>({ok:true,protocol:2,configured:false}),headers:new Headers({'Access-Control-Allow-Origin':'https://play.example.com'})})}),/setup:family/);
+  await assert.rejects(setupOnline({...f.opts,fetchFn:async()=>({ok:true,json:async()=>({ok:true,protocol:3,configured:false}),headers:new Headers({'Access-Control-Allow-Origin':'https://play.example.com'})})}),/setup:family/);
   assert.equal(f.logs.some(s=>s.startsWith('配置完成')),false);
 });
 
@@ -130,7 +130,7 @@ test('新域名健康检查、协议或跨域检查失败时保留旧网页地�
     const f=await fixture(t);
     const fetchFn=async(url,init)=>{
       if(failure==='network')throw new Error('DNS pending');
-      return{ok:true,json:async()=>({ok:true,protocol:failure==='protocol'?1:2,configured:true}),headers:new Headers({'Access-Control-Allow-Origin':failure==='cors'?'https://wrong.example.com':init.headers?.Origin||''})};
+      return{ok:true,json:async()=>({ok:true,protocol:failure==='protocol'?2:3,configured:true}),headers:new Headers({'Access-Control-Allow-Origin':failure==='cors'?'https://wrong.example.com':init.headers?.Origin||''})};
     };
     await assert.rejects(setupOnline({...f.opts,serviceDomain:'metro.example.com',fetchFn}),/网页服务地址未切换/);
     assert.equal(await readFile(f.front,'utf8'),'old configuration');

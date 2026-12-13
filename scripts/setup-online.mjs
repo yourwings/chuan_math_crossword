@@ -138,7 +138,7 @@ export async function setupOnline({ root = projectRoot, ask, run = runProcess, l
     try {
       const response = await fetchFn(`${url}/health`, { signal:AbortSignal.timeout(10000) });
       health = await response.json();
-      if (!response.ok || health.ok !== true || health.protocol !== 2) throw new Error();
+      if (!response.ok || health.ok !== true || health.protocol !== 3) throw new Error();
       const cors = await fetchFn(`${url}/rooms`, { method:'OPTIONS', headers:{ Origin:origin, 'Access-Control-Request-Method':'POST', 'Access-Control-Request-Headers':'Content-Type' }, signal:AbortSignal.timeout(10000) });
       if (!cors.ok || cors.headers.get('Access-Control-Allow-Origin') !== origin) throw new Error();
       log('服务访问与网页来源检查通过。');

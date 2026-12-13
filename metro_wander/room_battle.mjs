@@ -1,21 +1,19 @@
-import { RoomMatch } from './room_match.mjs';
 import { RoomLink } from './room_link.mjs';
 import { newId } from './lan_peer.mjs';
 import { SIGNAL_URL } from './room_config.mjs';
 import { toCanvas } from './vendor/qrcode.mjs';
-import { metroData } from './metro_data.js';
 import { network } from './data/beijing-network.mjs';
 import { createRouteMap } from './route_map.mjs';
 
 const $ = id => document.getElementById(id);
 const map = createRouteMap();
 const colors = Object.fromEntries(network.lines.map(l => [l.id, l.color]));
-let link = null, host = false, match = null, state = null, selected = null;
+let link = null, host = false, state = null, selected = null;
 let online = false, pending = false, animating = false, pendingTimer = null, pendingId = null;
-let received = -1, resultRound = -1, room = null, locking = null;
+let received = -1, resultRound = -1;
 let animationId = 0, animationTimer = null, syncing = false;
 let noticeTimer = null, longWait = false, waitingFor = '', closedReason = '';
-let lastStateAt = 0, commandAt = 0, lastAckMs = null, peerDrops = 0, lastHelloAt = 0;
+let lastStateAt = 0, commandAt = 0, lastAckMs = null, peerDrops = 0, lastSyncAt = 0;
 const opponent = () => state?.names[state.game?.turn] || '朋友';
 const active = () => online && !syncing && !pending && !animating && state?.game && !state.game.finished && !state.game.paused && state.game.turn === state.self;
 function status(text, error = false) { $('connection-status').textContent = text; $('connection-status').classList.toggle('offline', error); }
@@ -25,8 +23,8 @@ function diagnostics() {
   const { rtt, drops, recoveredProbes, lastIssue } = link.stats;
   const ms = n => n == null ? '暂无' : `${n} 毫秒`;
   panel.textContent = [
-    `本机到房间往返：${ms(rtt)}` + (host ? ' · 本机是房主' : ` · 上次操作确认：${ms(lastAckMs)}`),
-    `本机掉线 ${drops} 次 · 心跳复核通过 ${recoveredProbes} 次 · ${host ? '其他玩家' : '房主'}离线 ${peerDrops} 次`,
+    `本机到房间往返：${ms(rtt)} · 上次操作确认：${ms(lastAckMs)}`,
+    `本机掉线 ${drops} 次 · 心跳复核通过 ${recoveredProbes} 次 · 其他玩家离线 ${peerDrops} 次`,
     `最近连接异常：${lastIssue || '无'} · 局面版本：${received < 0 ? '同步中' : received}`
   ].join('\n');
 }
@@ -34,11 +32,11 @@ function diagnostics() {
 function connectionNotice() {
   if (!link?.identity) return;
   diagnostics();
-  const reason = !link.connected ? 'self' : !online ? 'host' : state?.game?.paused ? 'peer' : syncing ? 'sync' : '';
+  const reason = !link.connected ? 'self' : syncing ? 'sync' : state?.game?.paused ? 'peer' : '';
   if (closedReason || !reason) {
     clearTimeout(noticeTimer); noticeTimer = null; longWait = false;
     if (closedReason) status(closedReason, true);
-    else if (waitingFor) status('在线对战已连接 · 请保持游戏页面打开');
+    else if (waitingFor) status('在线对战已连接 · 进度自动保存');
     waitingFor = '';
     return;
   }
@@ -48,38 +46,18 @@ function connectionNotice() {
   waitingFor = reason;
   const messages = {
     self: navigator.onLine === false ? '本机已离线，网络恢复后自动连接' : '本机正在重连，请保持页面打开',
-    host: '等待房主重新连接',
-    peer: '等待其他玩家重新连接',
-    sync: '等待房主同步局面，请让房主回到游戏页面'
+    peer: '等待其他玩家重新连接，回来后自动继续',
+    sync: '正在恢复最新局面，请稍候'
   };
   status(longWait ? messages[reason] : '正在同步房间…', longWait);
 }
 function clearPending() {
   pending = false; pendingId = null; clearTimeout(pendingTimer);
 }
-function syncRoster() {
-  if (!host || !match || !room) return;
-  if (match.roster(room.members.map(p => ({ ...p, online: link.online(p.id) })))) publish();
-}
-function publish(ackId, rejected = false, recipient) {
-  if (!match) return;
-  for (const p of match.members) {
-    const next = { ...match.snapshot(p.id), ack: p.id === recipient ? ackId : null, rejected: p.id === recipient && rejected };
-    if (p.id === link.self) receiveState(next); else link.send(p.id, next);
-  }
-}
-function handleMessage(id, m) {
-  if (!m || typeof m !== 'object') return;
-  if (host) {
-    if (m.type === 'hello') link.send(id, { ...match.snapshot(id), synced: true });
-    else if (m.type === 'command') { const ok = match.apply(id, m.command); publish(m.command?.id, !ok, id); }
-  } else if (id === link.identity.host && m.type === 'state' && m.self === link.self) receiveState(m);
-}
-function requestState() {
-  if (!host && link?.identity && link.online(link.identity.host)) {
-    lastHelloAt = Date.now();
-    link.send(link.identity.host, { type: 'hello' });
-  }
+function requestState(force = false) {
+  if (!link?.connected) return;
+  lastSyncAt = Date.now();
+  link.signal(force ? { type: 'sync' } : { type: 'sync', revision: received });
 }
 function finishAnimation() {
   animationId++; clearTimeout(animationTimer); animationTimer = null;
@@ -91,11 +69,11 @@ function receiveState(next) {
   const ack = pendingId && next.ack === pendingId;
   const resumed = syncing && next.synced;
   if (ack) {
-    if (!host) lastAckMs = Math.max(0, lastStateAt - commandAt);
+    lastAckMs = Math.max(0, lastStateAt - commandAt);
     clearPending();
   }
-  if (next.synced) { syncing = false; lastHelloAt = 0; }
-  if (next.rejected) status('局面已更新，请重新选择操作。', true);
+  if (next.synced) { syncing = false; lastSyncAt = 0; }
+  if (next.rejected && ack) status('局面已更新，请重新选择操作。', true);
   if (next.revision === received) {
     // 空闲校准不重建手牌，避免在按下和抬手之间替换按钮。
     if (ack || resumed) render();
@@ -105,6 +83,7 @@ function receiveState(next) {
   received = next.revision;
   // 裁判快照立即生效。地图动画不能阻塞手牌、回合或后续快照。
   state = next;
+  if (state.game) $('invite-panel').open = false;
   const sameAction = previous?.round === next.round && previous?.event?.revision === next.event?.revision;
   selected = sameAction && selected && next.game?.turn === next.self
     ? next.game.hand.find(c => c.id === selected.id && (next.game.paused || next.game.legal.includes(c.id))) || null : null;
@@ -151,12 +130,11 @@ function command(kind, cardId) {
   pendingTimer = setTimeout(() => {
     if (pendingId !== cmd.id) return;
     clearPending(); syncing = true;
-    requestState();
+    requestState(true);
     link.tick(); render();
   }, 3500);
-  if (host) { const ok = match.apply(link.self, cmd); publish(cmd.id, !ok, link.self); }
-  else if (!link.send(link.identity.host, { type: 'command', command: cmd })) {
-    clearPending(); syncing = true; link.retry(); requestState(); render();
+  if (!link.signal({ type: 'command', command: cmd })) {
+    clearPending(); syncing = true; link.retry(); render();
   }
 }
 function renderLobby() {
@@ -164,7 +142,7 @@ function renderLobby() {
   $('room-lobby').hidden = !link?.identity;
   if (!link?.identity) return;
   $('invite-code').textContent = link.identity.code;
-  const members = state?.members || room?.members || [];
+  const members = state?.members || [];
   $('room-size').textContent = `${members.length} / 5 人`;
   $('members').replaceChildren();
   for (const p of members) {
@@ -174,7 +152,7 @@ function renderLobby() {
     label.textContent = `${p.name}${p.id === link.self ? '（你）' : ''}${p.id === link.identity.host ? ' · 房主' : ''} · ${rank >= 0 ? `第${rank+1}名` : !p.online ? '连接中' : state?.game && !state.game.finished ? `${state.game.counts[p.id]}张${state.game.turn === p.id ? ' · 行动中' : ''}` : state?.ready[p.id] ? '已准备' : '待准备'}`;
     item.classList.toggle('member-turn', !!state?.game && !state.game.finished && state.game.turn === p.id);
     item.append(label);
-    if (host && !room?.locked && p.id !== link.self) { const remove = document.createElement('button'); remove.textContent = '移除'; remove.className = 'quiet-button'; remove.onclick = () => link.signal({ type: 'remove', id: p.id }); item.append(remove); }
+    if (host && !state?.game && p.id !== link.self) { const remove = document.createElement('button'); remove.textContent = '移除'; remove.className = 'quiet-button'; remove.onclick = () => link.signal({ type: 'remove', id: p.id }); item.append(remove); }
     $('members').append(item);
   }
   const playing = !!state?.game && !state.game.finished;
@@ -185,8 +163,8 @@ function renderLobby() {
   $('ready-button').textContent = mine ? '已准备' : state?.game?.finished ? '准备下一局' : '准备开始';
   $('ready-status').textContent = members.length < 2 ? '邀请至少一位朋友加入' : state?.canStart ? '全员已准备，等待房主开始' : '每人 8 张手牌 · 全员准备后由房主开局';
   $('start-button').hidden = !host;
-  $('start-button').disabled = !online || syncing || !state?.canStart || pending || animating || !!locking;
-  $('start-button').textContent = locking ? '正在开局…' : '开始游戏';
+  $('start-button').disabled = !online || syncing || !state?.canStart || pending || animating;
+  $('start-button').textContent = pending && host && state?.canStart ? '正在开局…' : '开始游戏';
 }
 function lineName(id) {
   return typeof id === 'number' ? `${id}号线` : ({sdjc:'首都机场线',dxjc:'大兴机场线',cp:'昌平线',yz:'亦庄线',fs:'房山线',xj:'西郊线',yf:'燕房线',S1:'S1线'})[id] || id;
@@ -281,7 +259,7 @@ $('service-url').addEventListener('change', restorePasscode);
 if (local) $('passcode-help').textContent = '本机开发测试口令：local-family（线上使用你设置的家庭口令）';
 const inviteCode = new URLSearchParams(location.hash.slice(1)).get('room');
 if (/^\d{6}$/.test(inviteCode || '')) $('room-code').value = inviteCode;
-async function enter(join) {
+async function enter(join, resume = false) {
   if (link?.identity) return;
   const code = $('room-code').value.trim();
   if (join && !/^\d{6}$/.test(code)) { status('请输入朋友分享的 6 位房间码。', true); return; }
@@ -289,66 +267,44 @@ async function enter(join) {
   const passcode = $('family-passcode').value;
   if (!passcode) { status('请输入家人分享的家庭口令。', true); $('family-passcode').focus(); return; }
   $('create-room').disabled = $('join-room').disabled = true;
-  status('正在进入房间…');
+  status(resume ? '正在恢复你的座位…' : '正在进入房间…');
   try {
     link = new RoomLink($('service-url').value.trim(), {
       identity(identity) {
         host = identity.id === identity.host; online = false;
-        if (host) match = new RoomMatch(metroData.stations, identity.id);
         const url = new URL(location.href); url.hash = new URLSearchParams({ room: identity.code }).toString();
         $('invite-url').value = url.href;
+        $('room-code').value = identity.code;
+        try { window.history?.replaceState(null, '', url.href); } catch { /* 受限页面可手动输入房间码 */ }
         toCanvas($('invite-qr'), url.href, { width: 180, margin: 2, errorCorrectionLevel: 'M' }).catch(() => status('二维码生成失败，可使用房间码加入。', true));
         $('invite-panel').open = host; render();
       },
-      roster(value) { room = value; if (host) syncRoster(); },
       connection(connected) {
-        online = connected && (host || link.online(link.identity.host));
-        syncing = !host;
-        if (!connected) {
-          clearPending(); locking = null; clearTimeout(lockTimer);
-        }
-        if (host) syncRoster();
+        online = connected; syncing = true;
+        if (!connected) clearPending();
         render();
       },
       peer(id, connected) {
-        if (!connected && link.connected) peerDrops++;
-        if (host) { syncRoster(); diagnostics(); }
-        else {
-          online = connected; syncing = true;
-          if (connected) requestState(); else clearPending();
-          render();
-        }
+        if (!connected && link.connected) { peerDrops++; diagnostics(); }
       },
-      message: handleMessage, diagnostics,
+      state: receiveState, diagnostics,
       sync() {
-        if (Date.now() - lastHelloAt < 1500) return;
-        // 等别人行动时必须能补到遗漏的回合交接；刚收到自己的回合则无需重复拉取。
-        if (syncing || !state || state.game?.turn !== state.self || Date.now() - lastStateAt >= 8000) requestState();
-      },
-      locked(requestId) {
-        if (requestId !== locking) return;
-        locking = null; clearTimeout(lockTimer);
-        // 锁房前可能刚好有新玩家加入，用裁判的最新成员名单再校验。
-        if (match.canStart) { const cmd = { id: newId(), revision: match.revision, kind: 'start' }; match.apply(link.self, cmd); publish(); $('invite-panel').open = false; }
-        else status('房间已锁定，请等待所有已加入的朋友连接并准备。');
-        render();
+        const now = Date.now();
+        if (now - lastSyncAt < 1500) return;
+        if (syncing || now - lastStateAt >= 8000) requestState(syncing);
       },
       closed(message) { online = false; clearPending(); closedReason = message; render(); }
     });
-    await link.open($('player-name').value.trim().slice(0,16) || (join ? '朋友' : '房主'), join ? code : undefined, passcode);
+    await link.open($('player-name').value.trim().slice(0,16) || (join ? '朋友' : '房主'), join ? code : undefined, passcode, resume);
     try { sessionStorage.setItem(passcodeKey(), passcode); } catch { /* private browsing */ }
   } catch (e) { link?.stop(); link = null; status(e.message || '连接失败，请检查服务地址和网络。', true); render(); }
   finally { $('create-room').disabled = $('join-room').disabled = false; }
 }
-let lockTimer;
 $('create-room').onclick = () => enter(false);
 $('join-room').onclick = () => enter(true);
 $('ready-button').onclick = () => command('ready');
 $('start-button').onclick = () => {
-  if (!host || !match?.canStart || locking) return;
-  locking = newId();
-  if (!link.signal({ type: 'lock', requestId: locking })) { locking = null; status('房间服务正在重连，请稍后开始。', true); return; }
-  lockTimer = setTimeout(() => { locking = null; status('开局确认超时，请重试。', true); render(); }, 8000); render();
+  if (host && state?.canStart) command('start');
 };
 $('retry-link').onclick = () => {
   if (link?.stopped) { status('房间已关闭，请刷新后重新创建或加入。', true); return; }
@@ -370,8 +326,8 @@ $('end-turn-btn').onclick = () => command('end');
 $('cancel-selection-btn').onclick = () => { selected = null; map?.clearPreview(); render(); };
 function resumeRoom(networkChanged = false) {
   if (!link?.identity || link.stopped) return;
+  syncing = true; lastSyncAt = Date.now();
   link.retry(networkChanged);
-  if (!host && online) { syncing = true; requestState(); }
   render();
 }
 document.addEventListener('visibilitychange', () => {
@@ -382,5 +338,12 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('online', () => resumeRoom(true));
 window.addEventListener('pageshow', e => { if (e.persisted) resumeRoom(); });
-window.addEventListener('beforeunload', e => { if (state?.game && !state.game.finished) { e.preventDefault(); e.returnValue = ''; } });
 render();
+// 只有同一标签页同时保有座位和家庭口令才自动续局。邀请链接只含房间码。
+if (inviteCode && $('room-code').value && $('family-passcode').value) {
+  try {
+    const origin = new URL($('service-url').value).origin;
+    const seat = JSON.parse(sessionStorage.getItem(`metro-room:${origin}:${inviteCode}`) || 'null');
+    if (seat?.id && seat.token) enter(true, true);
+  } catch { /* 存储不可用时仍可手动加入 */ }
+}

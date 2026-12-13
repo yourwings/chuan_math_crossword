@@ -1,4 +1,4 @@
-// 对局与房间管理共用一条 WebSocket；房主仍是唯一裁判。
+// 房主与其他玩家通过同一协议连接房间裁判。
 const HEARTBEAT_MS = 10000;
 const PROBE_MS = 5000, CONFIRM_MS = 8000;
 export function serviceURL(value) {
@@ -16,7 +16,7 @@ export class RoomLink {
   get host() { return this.identity?.id === this.identity?.host; }
   get self() { return this.identity?.id; }
   get connected() { return this.ready && this.socket?.readyState === 1; }
-  async open(name, code, passcode) {
+  async open(name, code, passcode, resume = false) {
     let saved = {};
     const key = `metro-room:${this.url}:${code}`;
     if (code) { try { saved = JSON.parse(sessionStorage.getItem(key) || '{}'); } catch { /* private browsing */ } }
@@ -24,7 +24,7 @@ export class RoomLink {
     try {
       res = await fetch(`${this.url}/rooms${code ? `/${code}/join` : ''}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...saved, name, passcode, protocol: 2 }), signal: AbortSignal.timeout(15000)
+        body: JSON.stringify({ id: saved?.id, token: saved?.token, name, passcode, resume, protocol: 3 }), signal: AbortSignal.timeout(15000)
       });
     } catch (error) {
       const hostname = new URL(this.url).hostname;
@@ -35,9 +35,9 @@ export class RoomLink {
     try { data = await res.json(); if (!data || typeof data !== 'object') throw new Error('invalid response'); }
     catch { throw new Error(`房间服务未返回有效数据（HTTP ${res.status}），请稍后重试，或请维护者检查服务地址和访问拦截设置。`); }
     if (!res.ok) throw new Error(data.error || '连接服务暂不可用');
-    if (data.protocol !== 2) throw new Error('连接服务版本较旧，请维护者更新 Cloudflare 服务后再试。');
+    if (data.protocol !== 3) throw new Error('连接服务版本较旧，请维护者更新 Cloudflare 服务后再试。');
     this.identity = data;
-    if (!this.host) { try { sessionStorage.setItem(key, JSON.stringify({ id: data.id, token: data.token })); } catch { /* private browsing */ } }
+    try { sessionStorage.setItem(`metro-room:${this.url}:${data.code}`, JSON.stringify({ id: data.id, token: data.token })); } catch { /* private browsing */ }
     this.hooks.identity?.(data); this.connect();
     this.pulse = setInterval(() => this.tick(), HEARTBEAT_MS);
   }
@@ -50,39 +50,33 @@ export class RoomLink {
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     url.search = new URLSearchParams({ id: this.self, token: this.identity.token });
     const ws = this.socket = new WebSocket(url);
-    // Worker 在握手时已广播名单。不要再发一次 sync，让全房重复处理。
+    // 收到属于本座位的首份快照后，才允许提交操作。
     this.watchdog = setTimeout(() => this.disconnected(ws, null, '连接房间超时'), 15000);
     ws.onmessage = e => {
       if (ws !== this.socket || this.stopped) return;
       let m; try { m = JSON.parse(e.data); } catch { return; }
       if (!m || typeof m !== 'object') return;
       if (this.ready && Date.now() - this.healthySince >= 30000) this.failures = 0;
-      if (m.type === 'room') {
+      if (m.type === 'state' && m.self === this.self && m.host === this.identity.host &&
+          Array.isArray(m.members) && Number.isSafeInteger(m.revision)) {
+        if (m.revision < this.room?.revision) return;
         const first = !this.ready;
         this.ready = true; this.room = m;
         if (first) {
           clearTimeout(this.watchdog); this.watchdog = null; this.healthySince = Date.now();
           this.stats.rtt = null;
-        }
-        this.hooks.roster?.(m);
-        if (first) {
           this.hooks.connection?.(true);
-          this.hooks.diagnostics?.(this.stats);
         }
         this.updatePeers();
+        this.hooks.state?.(m);
       } else if (m.type === 'pong' && this.connected && this.watchdog != null) {
         clearTimeout(this.watchdog); this.watchdog = null;
         // 两次探测的回复无法区分，重试时不把延迟当成有效采样。
         if (this.confirming) this.stats.recoveredProbes++;
         else this.stats.rtt = Math.max(0, Date.now() - this.sentAt);
         this.hooks.diagnostics?.(this.stats);
-        if (!this.host) this.hooks.sync?.();
-      } else if (m.type === 'relay' && this.connected && this.room?.members.some(p => p.id === m.from)) {
-        if (this.host ? ['hello', 'command'].includes(m.data?.type) : m.from === this.identity.host && m.data?.type === 'state' && m.data.self === this.self) {
-          this.hooks.message?.(m.from, m.data);
-        }
-      } else if (m.type === 'locked') this.hooks.locked?.(m.requestId);
-      else if (['closed', 'removed'].includes(m.type)) {
+        this.hooks.sync?.();
+      } else if (['closed', 'removed'].includes(m.type)) {
         this.stop(); this.hooks.closed?.(m.type === 'removed' ? '房主已移除此座位，请刷新后重新加入。' : '房间已关闭或到期，请重新创建房间。');
       }
     };
@@ -115,7 +109,7 @@ export class RoomLink {
     }, delay);
   }
   updatePeers() {
-    const next = new Set(this.connected ? (this.room?.members || []).filter(p => p.online && p.id !== this.self && (this.host || p.id === this.identity.host)).map(p => p.id) : []);
+    const next = new Set(this.connected ? (this.room?.members || []).filter(p => p.online && p.id !== this.self).map(p => p.id) : []);
     const previous = this.announced; this.announced = next;
     for (const id of previous) if (!next.has(id)) this.hooks.peer?.(id, false);
     for (const id of next) if (!previous.has(id)) this.hooks.peer?.(id, true);
@@ -123,10 +117,6 @@ export class RoomLink {
   signal(message) {
     if (this.socket?.readyState !== 1 || this.stopped) return false;
     try { this.socket.send(JSON.stringify(message)); return true; } catch { this.disconnected(this.socket, null, '发送失败'); return false; }
-  }
-  send(id, value) {
-    if (!this.online(id)) return false;
-    return this.signal({ type: 'relay', to: id, data: value });
   }
   online(id) { return this.connected && (id === this.self || !!this.room?.members.find(p => p.id === id)?.online); }
   probe({ fresh = false, confirm = false, networkChanged = false } = {}) {
