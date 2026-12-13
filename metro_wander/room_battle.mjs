@@ -14,9 +14,49 @@ let link = null, host = false, match = null, state = null, selected = null;
 let online = false, pending = false, animating = false, pendingTimer = null, pendingId = null;
 let received = -1, resultRound = -1, room = null, locking = null;
 let animationId = 0, animationTimer = null, syncing = false;
+let noticeTimer = null, longWait = false, waitingFor = '', closedReason = '';
+let lastStateAt = 0, commandAt = 0, lastAckMs = null, peerDrops = 0, lastHelloAt = 0;
 const opponent = () => state?.names[state.game?.turn] || '朋友';
 const active = () => online && !syncing && !pending && !animating && state?.game && !state.game.finished && !state.game.paused && state.game.turn === state.self;
 function status(text, error = false) { $('connection-status').textContent = text; $('connection-status').classList.toggle('offline', error); }
+function diagnostics() {
+  const panel = $('network-details');
+  if (panel.hidden || !link?.stats) return;
+  const { rtt, drops, recoveredProbes, lastIssue } = link.stats;
+  const ms = n => n == null ? '暂无' : `${n} 毫秒`;
+  panel.textContent = [
+    `本机到房间往返：${ms(rtt)}` + (host ? ' · 本机是房主' : ` · 上次操作确认：${ms(lastAckMs)}`),
+    `本机掉线 ${drops} 次 · 心跳复核通过 ${recoveredProbes} 次 · ${host ? '其他玩家' : '房主'}离线 ${peerDrops} 次`,
+    `最近连接异常：${lastIssue || '无'} · 局面版本：${received < 0 ? '同步中' : received}`
+  ].join('\n');
+}
+// 立即锁住操作，短暂抖动只显示同步中；持续等待才提示具体是哪一端。
+function connectionNotice() {
+  if (!link?.identity) return;
+  diagnostics();
+  const reason = !link.connected ? 'self' : !online ? 'host' : state?.game?.paused ? 'peer' : syncing ? 'sync' : '';
+  if (closedReason || !reason) {
+    clearTimeout(noticeTimer); noticeTimer = null; longWait = false;
+    if (closedReason) status(closedReason, true);
+    else if (waitingFor) status('在线对战已连接 · 请保持游戏页面打开');
+    waitingFor = '';
+    return;
+  }
+  if (!waitingFor) {
+    noticeTimer = setTimeout(() => { longWait = true; render(); }, 2500);
+  }
+  waitingFor = reason;
+  const messages = {
+    self: navigator.onLine === false ? '本机已离线，网络恢复后自动连接' : '本机正在重连，请保持页面打开',
+    host: '等待房主重新连接',
+    peer: '等待其他玩家重新连接',
+    sync: '等待房主同步局面，请让房主回到游戏页面'
+  };
+  status(longWait ? messages[reason] : '正在同步房间…', longWait);
+}
+function clearPending() {
+  pending = false; pendingId = null; clearTimeout(pendingTimer);
+}
 function syncRoster() {
   if (!host || !match || !room) return;
   if (match.roster(room.members.map(p => ({ ...p, online: link.online(p.id) })))) publish();
@@ -36,8 +76,10 @@ function handleMessage(id, m) {
   } else if (id === link.identity.host && m.type === 'state' && m.self === link.self) receiveState(m);
 }
 function requestState() {
-  if (host) { if (match) receiveState({ ...match.snapshot(link.self), synced: true }); }
-  else if (link?.online(link.identity.host)) link.send(link.identity.host, { type: 'hello' });
+  if (!host && link?.identity && link.online(link.identity.host)) {
+    lastHelloAt = Date.now();
+    link.send(link.identity.host, { type: 'hello' });
+  }
 }
 function finishAnimation() {
   animationId++; clearTimeout(animationTimer); animationTimer = null;
@@ -45,15 +87,28 @@ function finishAnimation() {
 }
 function receiveState(next) {
   if (!Number.isSafeInteger(next.revision) || next.revision < received) return;
-  // 日常校准的回应可能早于当前操作，只有对应的确认才能解除提交锁。
-  if (pendingId && next.ack === pendingId) { pending = false; clearTimeout(pendingTimer); pendingId = null; }
-  if (next.synced) syncing = false;
+  lastStateAt = Date.now();
+  const ack = pendingId && next.ack === pendingId;
+  const resumed = syncing && next.synced;
+  if (ack) {
+    if (!host) lastAckMs = Math.max(0, lastStateAt - commandAt);
+    clearPending();
+  }
+  if (next.synced) { syncing = false; lastHelloAt = 0; }
   if (next.rejected) status('局面已更新，请重新选择操作。', true);
-  if (next.revision === received) { render(); return; }
+  if (next.revision === received) {
+    // 空闲校准不重建手牌，避免在按下和抬手之间替换按钮。
+    if (ack || resumed) render();
+    return;
+  }
   const previous = state;
   received = next.revision;
   // 裁判快照立即生效。地图动画不能阻塞手牌、回合或后续快照。
-  state = next; selected = null; map?.clearPreview();
+  state = next;
+  const sameAction = previous?.round === next.round && previous?.event?.revision === next.event?.revision;
+  selected = sameAction && selected && next.game?.turn === next.self
+    ? next.game.hand.find(c => c.id === selected.id && (next.game.paused || next.game.legal.includes(c.id))) || null : null;
+  if (!selected) map?.clearPreview();
   if (!state.game?.finished) { $('game-result').close(); $('game-result').hidden = true; }
   const newRound = previous?.round !== next.round;
   const newMovement = next.event?.movement && previous?.event?.revision !== next.event.revision;
@@ -81,19 +136,28 @@ function receiveState(next) {
       }
     }
   }
+  if (selected && !next.game.paused && previous?.game?.paused) previewSelection();
   render(); showResult();
+}
+function previewSelection() {
+  if (selected?.type === 'station') map?.preview(selected.name);
+  else if (selected?.type === 'bus') map?.preview(state.game.previous.name);
+  else map?.clearPreview();
 }
 function command(kind, cardId) {
   if (!online || syncing || pending || !state || (!['ready','start'].includes(kind) && !active())) return;
   const cmd = { id: newId(), revision: state.revision, kind, cardId };
-  pending = true; pendingId = cmd.id; render();
+  pending = true; pendingId = cmd.id; commandAt = Date.now(); render();
   pendingTimer = setTimeout(() => {
-    pending = false; pendingId = null; syncing = true;
+    if (pendingId !== cmd.id) return;
+    clearPending(); syncing = true;
     requestState();
-    status('正在重新同步局面，请确认所有玩家仍在页面中。', true); render();
-  }, 6000);
+    link.tick(); render();
+  }, 3500);
   if (host) { const ok = match.apply(link.self, cmd); publish(cmd.id, !ok, link.self); }
-  else if (!link.send(link.identity.host, { type: 'command', command: cmd })) { pending = false; online = false; render(); }
+  else if (!link.send(link.identity.host, { type: 'command', command: cmd })) {
+    clearPending(); syncing = true; link.retry(); requestState(); render();
+  }
 }
 function renderLobby() {
   $('room-entry').hidden = !!link?.identity;
@@ -145,6 +209,7 @@ function actionText() {
   return `${who}${e.kind === 'draw' ? '摸了一张牌' : '结束回合'}。`;
 }
 function render() {
+  connectionNotice();
   renderLobby();
   $('battle-area').hidden = !state?.game;
   if (!state?.game) return;
@@ -156,10 +221,10 @@ function render() {
   $('opponent-cards-count').textContent = state.members.filter(p=>p.id!==state.self).map(p=>`${p.name} ${g.counts[p.id]}张`).join(' · ');
   $('deck-count').textContent = `牌堆剩余：${g.deckCount} 张`;
   $('current-turn').textContent = g.finished ? '游戏结束' : g.turn === state.self ? '你的回合' : `${opponent()}的回合`;
-  $('game-message').textContent = !online || g.paused ? '连接中断 · 暂停对局' : syncing ? '正在同步最新局面…' : pending ? '正在确认操作…' : animating ? '路线演示中…' :
+  $('game-message').textContent = closedReason ? '房间连接已结束' : waitingFor ? (longWait ? '对局暂停 · 保留当前手牌' : '正在同步最新局面…') : pending ? '正在确认操作…' : animating ? '路线演示中…' :
     g.finished ? `比赛结束 · 你获得第 ${g.rankings.indexOf(state.self)+1} 名` : g.rankings.includes(state.self) ? `你获得第 ${g.rankings.indexOf(state.self)+1} 名 · 继续观战` : selected ? `已选择 ${selected.name}` :
     !canAct ? `等待${opponent()}行动` : ({start:'轮到你了', 'metro-second':'可再出一张地铁牌', 'taxi-station':'出租车：选择任意站牌', 'bus-station':'已返回上一站，可再乘一次地铁'})[g.phase];
-  $('selection-help').textContent = !online || g.paused ? '等待断线玩家回到页面，重连后继续。' : g.finished ? '全员准备后，房主可开始下一局。' : canAct ? (g.phase === 'start' ? '选择可出的牌，或摸一张牌结束回合。' : '选择地铁站牌，或结束回合。') : '请稍候。';
+  $('selection-help').textContent = closedReason || (waitingFor ? '同步后自动继续，无需重复出牌。' : g.finished ? '全员准备后，房主可开始下一局。' : canAct ? (g.phase === 'start' ? '选择可出的牌，或摸一张牌结束回合。' : '选择地铁站牌，或结束回合。') : '请稍候。');
   $('last-action').textContent = actionText();
   $('turn-status').classList.toggle('turn-ready', canAct);
   $('turn-status').classList.toggle('ai-active', online && !g.finished && g.turn !== state.self);
@@ -180,12 +245,9 @@ function render() {
     button.append(detail);
     button.onclick=()=>{
       if (!active()) return;
-      if (card.type==='station') map?.preview(card.name);
-      if (!legal) { $('game-message').textContent='已在地图定位此站，当前不能出这张牌'; return; }
+      if (!legal) { if (card.type==='station') map?.preview(card.name); $('game-message').textContent='已在地图定位此站，当前不能出这张牌'; return; }
       selected=chosen?null:card;
-      if (selected?.type==='station') map?.preview(selected.name);
-      else if(selected?.type==='bus') map?.preview(g.previous.name);
-      else map?.clearPreview();
+      previewSelection();
       render();
     };
     $('player-hand').append(button);
@@ -238,20 +300,31 @@ async function enter(join) {
         toCanvas($('invite-qr'), url.href, { width: 180, margin: 2, errorCorrectionLevel: 'M' }).catch(() => status('二维码生成失败，可使用房间码加入。', true));
         $('invite-panel').open = host; render();
       },
-      roster(value) { room = value; if (host) syncRoster(); else render(); },
+      roster(value) { room = value; if (host) syncRoster(); },
       connection(connected) {
         online = connected && (host || link.online(link.identity.host));
         syncing = !host;
-        if (!connected) { pending = false; pendingId = null; clearTimeout(pendingTimer); }
+        if (!connected) {
+          clearPending(); locking = null; clearTimeout(lockTimer);
+        }
         if (host) syncRoster();
         render();
       },
       peer(id, connected) {
-        if (host) syncRoster();
-        else { online = connected; syncing = true; if (connected) requestState(); render(); }
-        status(connected ? '在线对战已连接 · 请保持所有玩家页面打开' : '朋友连接中断，正在重连…', !connected);
+        if (!connected && link.connected) peerDrops++;
+        if (host) { syncRoster(); diagnostics(); }
+        else {
+          online = connected; syncing = true;
+          if (connected) requestState(); else clearPending();
+          render();
+        }
       },
-      message: handleMessage, status, sync: requestState,
+      message: handleMessage, diagnostics,
+      sync() {
+        if (Date.now() - lastHelloAt < 1500) return;
+        // 等别人行动时必须能补到遗漏的回合交接；刚收到自己的回合则无需重复拉取。
+        if (syncing || !state || state.game?.turn !== state.self || Date.now() - lastStateAt >= 8000) requestState();
+      },
       locked(requestId) {
         if (requestId !== locking) return;
         locking = null; clearTimeout(lockTimer);
@@ -260,7 +333,7 @@ async function enter(join) {
         else status('房间已锁定，请等待所有已加入的朋友连接并准备。');
         render();
       },
-      closed(message) { online = false; pending = false; clearTimeout(pendingTimer); status(message, true); render(); }
+      closed(message) { online = false; clearPending(); closedReason = message; render(); }
     });
     await link.open($('player-name').value.trim().slice(0,16) || (join ? '朋友' : '房主'), join ? code : undefined, passcode);
     try { sessionStorage.setItem(passcodeKey(), passcode); } catch { /* private browsing */ }
@@ -279,8 +352,13 @@ $('start-button').onclick = () => {
 };
 $('retry-link').onclick = () => {
   if (link?.stopped) { status('房间已关闭，请刷新后重新创建或加入。', true); return; }
-  link?.retry(); requestState();
-  status('正在重新连接；请让所有玩家回到游戏页面。');
+  resumeRoom();
+};
+$('network-info').onclick = () => {
+  const panel = $('network-details');
+  panel.hidden = !panel.hidden;
+  $('network-info').setAttribute('aria-expanded', String(!panel.hidden));
+  diagnostics();
 };
 $('copy-invite').onclick = async () => {
   try { await navigator.clipboard.writeText($('invite-url').value); status('邀请链接已复制'); }
@@ -290,13 +368,19 @@ $('play-metro-btn').onclick = () => { if (selected) command('play', selected.id)
 $('draw-card-btn').onclick = () => command('draw');
 $('end-turn-btn').onclick = () => command('end');
 $('cancel-selection-btn').onclick = () => { selected = null; map?.clearPreview(); render(); };
+function resumeRoom(networkChanged = false) {
+  if (!link?.identity || link.stopped) return;
+  link.retry(networkChanged);
+  if (!host && online) { syncing = true; requestState(); }
+  render();
+}
 document.addEventListener('visibilitychange', () => {
-  finishAnimation();
-  if (state?.game) map?.locate(state.game.current.name);
-  if (!document.hidden && link && !link.stopped) { link.retry(); requestState(); }
-  render(); showResult();
+  if (animating) { finishAnimation(); map?.locate(state.game.current.name); }
+  if (!document.hidden) resumeRoom();
+  else render();
+  showResult();
 });
-window.addEventListener('online', () => { if (link && !link.stopped) { link.retry(); requestState(); } });
-window.addEventListener('pageshow', e => { if (e.persisted && link && !link.stopped) { link.retry(); requestState(); } });
+window.addEventListener('online', () => resumeRoom(true));
+window.addEventListener('pageshow', e => { if (e.persisted) resumeRoom(); });
 window.addEventListener('beforeunload', e => { if (state?.game && !state.game.finished) { e.preventDefault(); e.returnValue = ''; } });
 render();

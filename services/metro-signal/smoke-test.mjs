@@ -124,6 +124,18 @@ try {
   }
   const synced = () => links.every(l => states.get(l.self)?.revision === match.revision);
   await until(synced);
+  // 在真实中转上只丢弃一个自动心跳，验证普通 ping 复核和原连接复用。
+  const slow = links[1], originalSocket = slow.socket, receive = originalSocket.onmessage;
+  let skipped = false;
+  originalSocket.onmessage = e => {
+    if (!skipped && JSON.parse(e.data).type === 'pong') { skipped = true; return; }
+    receive(e);
+  };
+  for (const link of links) link.tick();
+  await until(() => skipped && slow.stats.recoveredProbes === 1 && hostLink.stats.rtt != null, '心跳复核', 8000);
+  assert.equal(slow.socket, originalSocket); assert.equal(slow.stats.drops, 0);
+  originalSocket.onmessage = receive;
+  console.log('PASS: 首次心跳回应遗漏后复核成功，五人房间保留原连接。');
   for (const link of links) {
     const cmd = { id: crypto.randomUUID(), revision: match.revision, kind: 'ready' };
     if (link.host) { assert.equal(match.apply(link.self, cmd), true); publish(); }

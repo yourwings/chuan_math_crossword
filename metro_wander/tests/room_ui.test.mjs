@@ -20,7 +20,7 @@ function setup() {
     online(id){return links.some(l=>l.self===id&&l.connected);}
     send(id,value){if(!this.connected)return false;const remote=links.find(l=>l.self===id&&l.connected);if(!remote)return false;if(this.dropState&&value.type==='state'){this.dropState=false;return true;}const copy=structuredClone(value);queueMicrotask(()=>remote.hooks.message(this.self,copy));return true;}
     signal(m){if(m.type==='lock'){locked=true;roster();queueMicrotask(()=>this.hooks.locked(m.requestId));}return true;}
-    tick(){} stop(){this.stopped=true;this.connected=false;}
+    tick(){} retry(){} stop(){this.stopped=true;this.connected=false;}
     offline(){this.connected=false;this.hooks.connection(false);links[0].hooks.peer(this.self,false);this.hooks.peer('p0',false);roster();}
     restore(){this.connected=true;this.hooks.connection(true);roster();links[0].hooks.peer(this.self,true);this.hooks.peer('p0',true);}
   }
@@ -116,6 +116,51 @@ test('先前的同步回应不能提前解锁正在提交的命令',async()=>{
   s.links[1].send=()=>true;guest.click('draw-card-btn');
   guest.run('receiveState({...state,synced:true})');
   assert.equal(guest.run('pending'),true);assert.equal(guest.run('active()'),false);
+});
+test('短暂断开立即禁止提交，自动恢复后保留已选车票，不闪断线警告',async()=>{
+  const s=setup();await s.start(2);const [host,guest]=s.pages;
+  host.run("match.game.hands.p0.unshift({id:990,type:'station',name:'换乘站',lines:match.game.current.lines});match.revision++;publish();");await flush();
+  host.nodes.get('player-hand').children[0].click();
+  s.links[1].offline();await flush();
+  assert.equal(host.nodes.get('play-metro-btn').disabled,true);
+  for(const p of s.pages) assert.equal(p.nodes.get('connection-status').classes.has('offline'),false);
+  s.links[1].restore();await flush();
+  assert.equal(host.run('selected?.id'),990);assert.equal(host.nodes.get('play-metro-btn').disabled,false);
+  for(const p of [host,guest]){assert.equal(p.timeouts.size,0);assert.match(p.nodes.get('connection-status').textContent,/已连接/);}
+});
+test('持续断网区分本机与对方，恢复后清提示；本机离线不重复记作房主离线',async()=>{
+  const s=setup();await s.start(2);const [host,guest]=s.pages;
+  s.links[1].offline();await flush();
+  for(const p of s.pages)for(const cb of [...p.timeouts.values()])cb();
+  assert.match(host.nodes.get('connection-status').textContent,/其他玩家/);
+  assert.match(guest.nodes.get('connection-status').textContent,/本机/);
+  assert.equal(guest.run('peerDrops'),0);assert.equal(host.run('peerDrops'),1);
+  s.links[1].restore();await flush();
+  for(const p of s.pages)assert.equal(p.nodes.get('connection-status').classes.has('offline'),false);
+});
+test('房主页面暂停处理时提示等待房主，恢复同步后不重复执行动作',async()=>{
+  const s=setup();await s.start(2);const [host,guest]=s.pages;
+  host.click('draw-card-btn');await flush();
+  const original=s.links[0].hooks.message,queue=[];
+  s.links[0].hooks.message=(...args)=>queue.push(args);
+  guest.click('draw-card-btn');await flush();
+  guest.timeouts.get(guest.run('pendingTimer'))();await flush();
+  guest.timeouts.get(guest.run('noticeTimer'))();
+  assert.match(guest.nodes.get('connection-status').textContent,/等待房主同步/);
+  assert.equal(guest.run('active()'),false);
+  for(const args of queue)original(...args);await flush();
+  assert.equal(guest.run('state.game.hand.length'),9);assert.equal(guest.run('syncing'),false);
+  assert.equal(guest.nodes.get('connection-status').classes.has('offline'),false);
+});
+test('空闲校准和重复名单不替换手牌按钮；连接详情不包含身份凭据',async()=>{
+  const s=setup();await s.start(2);const guest=s.pages[1];
+  const before=guest.nodes.get('player-hand').children[0];
+  s.links[1].hooks.sync();s.links[1].hooks.roster(s.links[1].room);await flush();
+  assert.equal(guest.nodes.get('player-hand').children[0],before);
+  s.links[1].stats={rtt:180,drops:1,recoveredProbes:2,lastIssue:'连接关闭（1006）'};
+  guest.nodes.get('network-details').hidden=true;guest.click('network-info');
+  const text=guest.nodes.get('network-details').textContent;
+  assert.match(text,/180 毫秒/);assert.match(text,/1006/);assert.doesNotMatch(text,/123456|test-family|朋友0/);
 });
 
 test('旧动画迟到完成、重复及过期快照都不能解锁新动画或回滚回合',async()=>{

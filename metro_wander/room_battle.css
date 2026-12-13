@@ -12,6 +12,9 @@
 .invite-content > div { flex:1; min-width:200px; }
 #invite-url { font-size:12px; }
 #connection-status { margin:8px 0; }
+#network-details { margin:4px 0; font-size:13px; line-height:1.6; white-space:pre-line; font-variant-numeric:tabular-nums; }
+.room-heading .quiet-button { min-height:32px; padding:5px 8px; font-size:13px; }
+@media(max-width:480px) { .room-heading { gap:6px; } }
 .connection-panel.playing { padding:8px 14px; }
 .connection-panel.playing > .connection-tips { display:none; }
 .connection-panel.playing .room-heading { font-size:12px; }
