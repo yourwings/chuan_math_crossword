@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>七巧板 · 小川数字迷宫</title>
+<link rel="stylesheet" href="../shared/play.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="xc" data-game="tangram">
+<main class="xc-play">
+  <div class="row meta">
+    <select id="level" aria-label="选择关卡"></select><button id="random">随机</button>
+    <span id="progress"></span>
+  </div>
+  <div id="game"></div>
+  <p role="status" id="message"></p>
+  <div class="row">
+    <button id="undo">撤销</button>
+    <button id="hint">提示</button>
+    <button id="reset">重来</button>
+    <button id="next" class="primary" hidden>下一关</button>
+  </div>
+</main>
+<script type="module" src="game.js"></script>
+</body></html>

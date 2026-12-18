@@ -1,0 +1,2 @@
+#puzzle{touch-action:none;user-select:none;width:min(100%,58dvh,480px);margin-bottom:12px}
+#puzzle [data-piece],#puzzle [data-slot]{cursor:pointer}

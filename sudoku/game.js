@@ -63,21 +63,23 @@ function init() {
     // 设置棋盘大小变化监听
     boardSizeSelector.addEventListener('change', updateBoardSize);
     
-    // 初始化棋盘大小
+    difficultySelector.addEventListener('change', preparePuzzle);
     updateBoardSize();
-    
-    // 创建空棋盘
+}
+
+// 只在设置变化或重开时出题，点击开始沿用屏幕上的题目。
+function preparePuzzle() {
+    selectedCell = null;
+    gameOver = false;
+    const puzzle = generateSudoku(difficultySelector.value, BOARD_SIZE);
+    sudokuBoard = puzzle.board;
+    solution = puzzle.solution;
+    originalBoard = sudokuBoard.map(row => row.slice());
+    cellStatus = sudokuBoard.map(row => row.map(() => null));
     createEmptyBoard();
-    
-    // 默认渲染9x9棋盘
     renderBoard();
-    
-    // 调用初始化游戏函数，确保棋盘正确显示
-    if (typeof initializeGame === 'function') {
-        initializeGame();
-    } else {
-        console.error('initializeGame函数未定义');
-    }
+    restartButton.disabled = true;
+    solveButton.disabled = true;
 }
 
 // 更新棋盘大小
@@ -106,8 +108,7 @@ function updateBoardSize() {
     // 重新绑定数字按钮事件
     bindNumberButtonEvents();
     
-    // 重新创建空棋盘
-    createEmptyBoard();
+    preparePuzzle();
 }
 
 // 更新数字输入面板
@@ -193,7 +194,7 @@ function createEmptyBoard() {
 
 // 数字按钮点击处理函数
 function handleNumberButtonClick(event) {
-    if (!selectedCell || !gameStarted) return;
+    if (!selectedCell || !gameStarted || gameOver) return;
     
     const button = event.currentTarget;
     const number = button.dataset.number;
@@ -386,7 +387,9 @@ function initializeEventListeners() {
         // 如果不是固定数字且游戏未结束，显示数字输入面板
         if (!cell.classList.contains('fixed') && !gameOver) {
             numberPad.style.display = 'block';
-            positionNumberPad(row, col);
+            positionNumberPad();
+        } else {
+            numberPad.style.display = 'none';
         }
     });
 
@@ -423,13 +426,13 @@ function initializeEventListeners() {
     
     // 键盘输入事件
     document.addEventListener('keydown', (e) => {
-        if (!selectedCell || !gameStarted) return;
+        if (!selectedCell || !gameStarted || gameOver) return;
         
         const row = parseInt(selectedCell.dataset.row);
         const col = parseInt(selectedCell.dataset.col);
         
         // 数字键1-9
-        if (e.key >= '1' && e.key <= '9') {
+        if (/^[1-9]$/.test(e.key) && Number(e.key) <= BOARD_SIZE) {
             const number = parseInt(e.key);
             if (notesMode) {
                 toggleNote(row, col, number);
@@ -456,7 +459,7 @@ function initializeEventListeners() {
             moveSelection(e.key);
             // 如果数字面板已显示，重新定位到新选中的单元格
             if (numberPad.style.display === 'block' && selectedCell) {
-                positionNumberPad(parseInt(selectedCell.dataset.row), parseInt(selectedCell.dataset.col));
+                positionNumberPad();
             }
             
             // 当选择移动到新单元格时，高亮相同数字
@@ -474,26 +477,11 @@ function initializeEventListeners() {
 }
 // 开始游戏
 function startGame() {
+    if (gameOver) preparePuzzle();
     gameStarted = true;
     gameOver = false;
     score = 0;
     scoreElement.textContent = score;
-    
-    // 获取难度和棋盘大小
-    const difficulty = difficultySelector.value;
-    const boardSize = parseInt(boardSizeSelector.value);
-    
-    // 生成数独
-    const puzzle = generateSudoku(difficulty, boardSize);
-    sudokuBoard = puzzle.board;
-    solution = puzzle.solution;
-    originalBoard = JSON.parse(JSON.stringify(sudokuBoard)); // 深拷贝初始棋盘
-    
-    // 初始化单元格状态
-    cellStatus = Array(BOARD_SIZE).fill().map(() => Array(BOARD_SIZE).fill(null));
-    
-    // 渲染棋盘
-    renderBoard();
     
     // 确保数字按钮事件正确绑定
     bindNumberButtonEvents();
@@ -553,8 +541,7 @@ function restartGame() {
     timeUsed = 0;
     updateTimerDisplay();
     
-    // 重置棋盘
-    createEmptyBoard();
+    preparePuzzle();
     
     // 重置按钮状态
     startButton.disabled = false;
@@ -613,17 +600,11 @@ function renderBoard() {
             const cell = cells[index];
             const value = sudokuBoard[row][col];
             
-            // 清除之前的内容和类，但保留selected类
-            const wasSelected = cell.classList.contains('selected');
-            cell.textContent = '';
-            cell.classList.remove('fixed', 'error', 'correct', 'conflict');
-            if (wasSelected) {
-                cell.classList.add('selected');
-            }
-            
-            // 恢复笔记容器
+            // 空格里的笔记保留到本格被填写或清除为止。
             const notesContainer = cell.querySelector('.notes');
-            if (!notesContainer) {
+            cell.classList.remove('fixed', 'error', 'correct', 'conflict');
+            if (value === 0 && !notesContainer) {
+                cell.textContent = '';
                 const newNotesContainer = document.createElement('div');
                 newNotesContainer.className = 'notes';
                 
@@ -635,15 +616,11 @@ function renderBoard() {
                 }
                 
                 cell.appendChild(newNotesContainer);
-            } else {
-                notesContainer.style.display = 'none';
-                // 清除所有笔记
-                const noteNumbers = notesContainer.querySelectorAll('.note-number');
-                noteNumbers.forEach(note => note.textContent = '');
             }
-            
+
             // 如果有数字，显示数字
             if (value !== 0) {
+                cell.classList.remove('notes-active');
                 cell.textContent = value;
                 
                 // 如果是原始数字，标记为固定
@@ -677,7 +654,11 @@ function renderBoard() {
 function fillCell(row, col, number) {
     if (originalBoard[row][col] !== 0) return; // 不能修改固定数字
     
-    // 更新棋盘数据
+    if (sudokuBoard[row][col] === number) {
+        numberPad.style.display = 'none';
+        return;
+    }
+    if (cellStatus[row][col] === true) score = Math.max(0, score - 10);
     sudokuBoard[row][col] = number;
     
     // 检查是否正确
@@ -702,10 +683,10 @@ function fillCell(row, col, number) {
         }
         
         // 检查同宫格冲突
-        const boxRow = Math.floor(row / 3) * 3;
-        const boxCol = Math.floor(col / 3) * 3;
-        for (let r = boxRow; r < boxRow + 3; r++) {
-            for (let c = boxCol; c < boxCol + 3; c++) {
+        const boxRow = Math.floor(row / BOX_HEIGHT) * BOX_HEIGHT;
+        const boxCol = Math.floor(col / BOX_WIDTH) * BOX_WIDTH;
+        for (let r = boxRow; r < boxRow + BOX_HEIGHT; r++) {
+            for (let c = boxCol; c < boxCol + BOX_WIDTH; c++) {
                 if ((r !== row || c !== col) && sudokuBoard[r][c] === number) {
                     conflictCells.push({row: r, col: c});
                 }
@@ -764,7 +745,10 @@ function fillCell(row, col, number) {
 function clearCell(row, col) {
     if (originalBoard[row][col] !== 0) return; // 不能修改固定数字
     
-    // 更新棋盘数据
+    if (cellStatus[row][col] === true) {
+        score = Math.max(0, score - 10);
+        scoreElement.textContent = score;
+    }
     sudokuBoard[row][col] = 0;
     cellStatus[row][col] = null;
     
@@ -780,6 +764,8 @@ function clearCell(row, col) {
     // 显示笔记容器
     const notesContainer = selectedCell.querySelector('.notes');
     if (notesContainer) {
+        selectedCell.classList.remove('notes-active');
+        notesContainer.querySelectorAll('.note-number').forEach(note => note.textContent = '');
         notesContainer.style.display = 'grid';
     }
     
@@ -1209,6 +1195,8 @@ function clearAllHighlights() {
 // 游戏胜利
 function gameVictory() {
     gameOver = true;
+    gameStarted = false;
+    solveButton.disabled = true;
     clearInterval(timerInterval);
     
     // 计算格子正确数得分
@@ -1305,29 +1293,6 @@ function showGameOverModal(title, message) {
     
     console.log('模态框已添加到DOM');
     
-    // 确保事件监听器绑定在正确的位置
-    setTimeout(() => {
-        const playAgainBtn = document.getElementById('play-again-btn');
-        const backToMenuBtn = document.getElementById('back-to-menu-btn');
-        
-        if (playAgainBtn) {
-            console.log('绑定再玩一次按钮事件');
-            playAgainBtn.addEventListener('click', () => {
-                document.body.removeChild(modal);
-                restartGame();
-                startGame();
-            });
-        }
-        
-        if (backToMenuBtn) {
-            console.log('绑定返回菜单按钮事件');
-            backToMenuBtn.addEventListener('click', () => {
-                document.body.removeChild(modal);
-                window.location.href = '../index.html';
-            });
-        }
-    }, 100);
-    
     // 添加按钮事件
     document.getElementById('play-again-btn').addEventListener('click', () => {
         document.body.removeChild(modal);
@@ -1380,81 +1345,21 @@ function formatTime(seconds) {
 }
 
 // 定位数字输入面板
-function positionNumberPad(row, col) {
-    // 获取棋盘和单元格的位置信息
-    const boardRect = boardElement.getBoundingClientRect();
-    
-    // 计算单元格的大小和位置
-    const cellWidth = boardRect.width / BOARD_SIZE;
-    const cellHeight = boardRect.height / BOARD_SIZE;
-    
-    // 计算选中单元格的中心位置
-    const cellCenterX = boardRect.left + (col + 0.5) * cellWidth;
-    const cellCenterY = boardRect.top + (row + 0.5) * cellHeight;
-    
-    // 获取数字面板的尺寸
-    const numberPadWidth = numberPad.offsetWidth || 300; // 默认宽度
-    const numberPadHeight = numberPad.offsetHeight || 200; // 默认高度
-    
-    // 计算数字面板的位置，优先显示在单元格的下方
-    let left = cellCenterX - numberPadWidth / 2;
-    let top = cellCenterY + cellHeight / 2;
-    
-    // 检查是否超出窗口右边界
-    if (left + numberPadWidth > window.innerWidth) {
-        left = window.innerWidth - numberPadWidth - 10;
-    }
-    
-    // 检查是否超出窗口左边界
-    if (left < 10) {
-        left = 10;
-    }
-    
-    // 如果下方空间不足，则显示在单元格上方
-    if (top + numberPadHeight > window.innerHeight - 10) {
-        top = cellCenterY - numberPadHeight - cellHeight / 2;
-    }
-    
-    // 如果上方也没有足够空间，则尽量居中显示
-    if (top < 10) {
-        top = Math.max(10, (window.innerHeight - numberPadHeight) / 2);
-    }
-    
-    // 确保数字面板不会被游戏容器的其他元素遮挡
-    const controlsElement = document.querySelector('.controls');
-    if (controlsElement) {
-        const controlsRect = controlsElement.getBoundingClientRect();
-        // 如果数字面板会遮挡控制按钮，则调整位置
-        if (top + numberPadHeight > controlsRect.top && top < controlsRect.bottom) {
-            // 尝试将数字面板放在单元格上方
-            top = cellCenterY - numberPadHeight - cellHeight / 2;
-            // 如果上方空间不足，则尝试放在一侧
-            if (top < 10) {
-                // 尝试放在右侧
-                if (cellCenterX + numberPadWidth + 10 < window.innerWidth) {
-                    left = cellCenterX + cellWidth / 2;
-                    top = cellCenterY - numberPadHeight / 2;
-                }
-                // 否则放在左侧
-                else if (cellCenterX - numberPadWidth - 10 > 0) {
-                    left = cellCenterX - numberPadWidth - cellWidth / 2;
-                    top = cellCenterY - numberPadHeight / 2;
-                }
-                // 如果侧面也没有足够空间，则尽量避开控制按钮
-                else {
-                    top = Math.min(controlsRect.top - numberPadHeight - 10, (window.innerHeight - numberPadHeight) / 2);
-                }
-            }
-        }
-    }
-    
-    // 设置数字面板的位置
-    numberPad.style.position = 'fixed';
-    numberPad.style.left = left + 'px';
-    numberPad.style.top = top + 'px';
-    numberPad.style.zIndex = '1000';
-    numberPad.style.transform = 'none'; // 移除可能的transform
+function positionNumberPad() {
+    if (!selectedCell || numberPad.style.display !== 'block') return;
+    const rect = selectedCell.getBoundingClientRect();
+    const gap = 6;
+    const width = numberPad.offsetWidth;
+    const height = numberPad.offsetHeight;
+    const below = rect.bottom + gap;
+    const above = rect.top - gap - height;
+    const left = rect.left + (rect.width - width) / 2;
+    const top = below + height <= window.innerHeight - gap || above < gap ? below : above;
+    numberPad.style.left = Math.max(gap, Math.min(left, window.innerWidth - width - gap)) + 'px';
+    numberPad.style.top = Math.max(gap, Math.min(top, window.innerHeight - height - gap)) + 'px';
 }
+
+window.addEventListener('resize', positionNumberPad);
 
 // 页面加载完成后初始化
 document.addEventListener('DOMContentLoaded', init);

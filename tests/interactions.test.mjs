@@ -1,0 +1,165 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {runInNewContext} from 'node:vm'
+import {readFileSync} from 'node:fs'
+import {buildSync} from 'esbuild'
+import {deduction} from '../arithmetic_grid/engine.mjs'
+
+// Exercise the real page handlers in a minimal DOM, without a network server.
+function launch(id,storage=new Map()){
+ const ids=new Map()
+ const get=k=>ids.get(k)
+ function discover(html){
+  for(const [,name] of html.matchAll(/\bid="([^"]+)"/g))ids.set(name,new Element())
+ }
+ class Element{
+  dataset={};style={};children=[];options=[];value='';disabled=false
+  classList={add(){},toggle(){}}
+  set innerHTML(html){discover(html);this.children=[]}
+  setAttribute(k,v){this[k]=String(v)}
+  addEventListener(){}
+  append(...children){this.children.push(...children)}
+  prepend(el){this.children.unshift(el)}
+  add(option){this.options.push(option)}
+  replaceChildren(){this.children=[]}
+  click(){if(!this.disabled)this.onclick?.()}
+  showModal(){this.open=true}
+  close(){this.open=false}
+  setPointerCapture(){}
+  getScreenCTM(){return {inverse(){}}}
+ }
+ const body=new Element()
+ body.dataset.game=id
+ discover(readFileSync(id+'/index.html','utf8'))
+ const localStorage={getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)}
+ const document={body,getElementById:get,querySelector:s=>s==='.xc-play'?body:null,
+  createElement:()=>new Element(),addEventListener(){}}
+ const js=buildSync({entryPoints:[id+'/game.js'],write:false,bundle:true,format:'iife'}).outputFiles[0].text
+ runInNewContext(js,{document,window:{addEventListener(){}},localStorage,setInterval(){},
+  DOMPoint:class {constructor(x,y){this.x=x;this.y=y}matrixTransform(){return this}},
+  Option:class {constructor(text){this.text=text}}
+ })
+ const dialog=body.children.at(-1)
+ const click=(parent,label)=>{
+  const button=parent.children.find(x=>String(x.textContent)===String(label))
+  assert.ok(button,'missing button '+label)
+  button.click()
+ }
+ return {get,dialog,click,storage,data:()=>JSON.parse(storage.get('xc:'+id+':draft')??'null')}
+}
+test('一笔画支持松手续画、撤销、重开取消和过关切换',()=>{
+ let p=launch('go_one_stroke')
+ function tap(clientX,clientY){
+  const board=p.get('board')
+  board.onpointerdown({pointerId:1,clientX,clientY,button:0})
+  board.onpointerup({pointerId:1})
+ }
+ tap(260,100);tap(100,400)
+ p=launch('go_one_stroke',p.storage)
+ assert.equal(p.get('progress').textContent,'1 / 3 条')
+ p.get('reset').click()
+ p.click(p.dialog,'继续玩')
+ p.get('undo').click()
+ assert.equal(p.get('progress').textContent,'0 / 3 条')
+ tap(100,400);tap(420,400);tap(260,100)
+ assert.ok(p.dialog.open)
+ assert.equal(p.data(),null)
+ p.click(p.dialog,'下一关')
+ assert.equal(+p.get('level').value,1)
+})
+test('算术格四档点击数字、运算符和提示，续玩再过关',()=>{
+ for(let d=0;d<4;d++){
+  let p=launch('arithmetic_grid')
+  p.get('difficulty').selectedIndex=d
+  p.get('difficulty').onchange()
+  p.get('hint').click()
+  const key=v=>p.click(p.get('pad'),v)
+  let values
+  for(let step=0;step<3+d;step++){
+   const buttons=p.get('board').children
+   const i=buttons.findIndex(b=>b['aria-pressed']==='true')
+   values=buttons.map(b=>b.textContent==='?'?null:/^\d+$/.test(b.textContent)?Number(b.textContent):b.textContent)
+   const h=deduction(values,d)
+   assert.equal(h.i,i)
+   for(const c of String(h.v))key(c)
+   if(typeof h.v==='number')key('确认')
+   if(!step)p=launch('arithmetic_grid',p.storage)
+  }
+  assert.ok(p.dialog.open)
+  assert.equal(p.data(),null)
+  p.click(p.dialog,'下一题')
+  assert.ok(!p.dialog.open)
+ }
+})
+test('数图形排除错选，恢复后逐个查看组合图形',()=>{
+ let p=launch('count_shapes')
+ const wrong=p.get('answers').children.find(b=>b.textContent!==3)
+ wrong.click()
+ p=launch('count_shapes',p.storage)
+ assert.ok(p.get('answers').children.find(b=>b.textContent===wrong.textContent).disabled)
+ p.click(p.get('answers'),3)
+ p.click(p.dialog,'看看答案')
+ p.get('more').click()
+ assert.equal(p.get('index').textContent,'2 / 3')
+})
+test('火柴棒移动失败后可撤销，移动正确立即结算',()=>{
+ const p=launch('match_math')
+ const press=label=>p.get('board').children.find(el=>el['aria-label']===label).click()
+ press('右边的数上方火柴');press('左边第二个数右下空位')
+ assert.equal(p.get('message').dataset.bad,true)
+ p.get('undo').click()
+ press('左边第二个数左下火柴');press('左边第二个数右下空位')
+ assert.ok(p.dialog.open)
+ assert.equal(p.data(),null)
+})
+test('七巧板点选拼合、撤回、续玩及七块全部完成',()=>{
+ let p=launch('tangram')
+ function put(i){
+  const svg=p.get('puzzle')
+  svg.onpointerdown({button:0,pointerId:1,target:{closest:()=>({dataset:{piece:i}})}})
+  svg.onpointerup({pointerId:1,type:'pointerup'})
+  svg.onpointerdown({button:0,target:{closest:()=>null,hasAttribute:()=>true,dataset:{slot:i}}})
+ }
+ put(0);put(1)
+ p=launch('tangram',p.storage)
+ p.get('undo').click()
+ assert.equal(p.get('progress').textContent,'1 / 7 块')
+ for(let i=1;i<7;i++)put(i)
+ assert.ok(p.dialog.open)
+ assert.equal(p.data(),null)
+})
+
+test('大厅筛选、收藏和取消收藏、随机选择、最近玩过与续玩标记',()=>{
+ class Node{
+  children=[]
+  append(child){this.children.push(child)}
+  replaceChildren(){this.children=[]}
+  setAttribute(key,value){this[key]=String(value)}
+  querySelector(selector){assert.equal(selector,'button');return this.button??=new Node()}
+  click(){this.onclick()}
+ }
+ const nodes=new Map([...readFileSync('index.html','utf8').matchAll(/id="([^"]+)"/g)].map(([,id])=>[id,new Node()]))
+ const get=id=>nodes.get(id)
+ const storage=new Map([['xc:recent','["tangram"]'],['xc:tangram:draft','{"level":0}']])
+ const js=buildSync({entryPoints:['shared/hall.mjs'],bundle:true,write:false,format:'iife'}).outputFiles[0].text
+ const location={}
+ runInNewContext(js,{
+  document:{getElementById:get,createElement:()=>new Node(),addEventListener(){}},
+  localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},
+  window:{addEventListener(){}},navigator:{},location
+ })
+ const games=get('games')
+ assert.equal(games.children.length,20)
+ get('categories').children[5].click()
+ assert.equal(games.children.length,2)
+ games.children[0].button.click()
+ get('favorites').click()
+ assert.equal(games.children.length,1)
+ get('random').click()
+ assert.equal(location.href,'chengyu_chain/index.html')
+ games.children[0].button.click()
+ assert.equal(games.children.length,0)
+ get('recent').click()
+ assert.equal(games.children.length,1)
+ assert.match(games.children[0].innerHTML,/继续玩/)
+})

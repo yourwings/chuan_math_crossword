@@ -5,8 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>小川24点</title>
     <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="../shared/play.css">
 </head>
-<body>
+<body class="xc" data-game="game_24points">
+  <script type="module" src="../shared/play.mjs"></script>
     <div class="game-container">
         <h1>小川24点</h1>
         <div class="score-container">
@@ -19,11 +21,18 @@
         <div class="game-mode-selector">
             <label for="game-mode">游戏模式：</label>
             <select id="game-mode">
-                <option value="standard" selected>标准模式 (算到24)</option>
-                <option value="easy">简单模式 (算到20以内)</option>
+                <option value="standard" selected>标准模式 (随机难度)</option>
+                <option value="easy">简单模式 (20以内)</option>
+                <option value="medium">中等模式</option>
+                <option value="hard">困难模式</option>
             </select>
         </div>
         
+        <div class="controls">
+            <button id="start-btn">开始游戏</button>
+            <button id="next-btn" hidden disabled>下一题</button>
+        </div>
+
         <div id="number-cards" class="number-cards">
             <!-- 数字卡片将通过JS动态生成 -->
         </div>
@@ -34,10 +43,10 @@
         </div>
         
         <div id="expression-container" class="expression-container">
-            <input type="text" id="expression-input" placeholder="输入算式，如: (1+2)*3/4">
-            <button id="check-btn">检查</button>
-            <button id="clear-btn">清除</button>
-            <button id="hint-btn">提示答案</button>
+            <input type="text" id="expression-input" disabled maxlength="100" placeholder="输入算式，如: (1+2)*3/4">
+            <button id="check-btn" disabled>检查</button>
+            <button id="clear-btn" disabled>清除</button>
+            <button id="hint-btn" disabled>提示答案</button>
         </div>
         
         <div id="number-keyboard" class="number-keyboard">
@@ -69,38 +78,22 @@
             </div>
         </div>
         
-        <div id="result-message" class="result-message"></div>
-        
-        <div class="controls">
-            <button id="start-btn">开始游戏</button>
-            <button id="next-btn" disabled>下一题</button>
-            <button id="back-btn">返回</button>
-        </div>
+        <div id="result-message" role="status" class="result-message"></div>
         
         <div class="game-instructions">
             <p>游戏规则：<button id="toggle-rules" class="toggle-btn">显示规则</button></p>
             <div id="rules-content" style="display: none;">
                 <ul>
-                    <li><strong>标准模式：</strong>使用给出的4个数字，通过加减乘除运算，算出结果为24</li>
+                    <li><strong>标准、中等和困难模式：</strong>使用给出的4个数字，通过加减乘除运算，算出结果为24</li>
                     <li><strong>简单模式：</strong>使用给出的4个数字，通过加减乘运算，算出结果为20以内的目标数字</li>
                     <li>每个数字必须且只能使用一次</li>
                     <li>可以使用括号改变运算顺序</li>
                     <li>中间计算过程可以出现小数或负数，但最终结果必须是整数</li>
-                    <li>答对一题得10分</li>
+                    <li>答对一题得 10 分，每题首次查看提示扣 5 分，最低为 0 分。</li>
                 </ul>
             </div>
         </div>
     </div>
-    
-    <div id="game-over-modal" class="modal">
-        <div class="modal-content">
-            <h2>游戏结束</h2>
-            <div id="game-result"></div>
-            <button id="play-again-btn">再玩一次</button>
-            <button id="return-home-btn">返回主页</button>
-        </div>
-    </div>
-    
-    <script src="game.js"></script>
+    <script type="module" src="game.js"></script>
 </body>
 </html>

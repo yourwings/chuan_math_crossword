@@ -1,0 +1,4 @@
+#diagram{width:min(100%,50dvh,460px)}
+#answers,#review{margin-top:18px}
+#answers button{font-size:23px;padding:10px 0;width:20%;max-width:88px}
+#review b{min-width:67px}

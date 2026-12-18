@@ -5,8 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>小川数独</title>
     <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="../shared/play.css">
 </head>
-<body>
+<body class="xc" data-game="sudoku">
+  <script type="module" src="../shared/play.mjs"></script>
     <div class="game-container">
         <h1>小川数独</h1>
         <div class="score-container">
@@ -51,8 +53,8 @@
             <p>游戏规则：<button id="toggle-rules" class="toggle-btn">隐藏规则</button></p>
             <div id="rules-content">
                 <ul>
-                    <li>在每个空格中填入1-9的数字</li>
-                    <li>每行、每列和每个3x3宫格中的数字不能重复</li>
+                    <li>按棋盘大小，在空格中填入 1～4、1～6 或 1～9</li>
+                    <li>每行、每列和每宫中的数字不能重复</li>
                     <li>根据已有数字推理出正确答案</li>
                     <li>完成所有空格获得胜利</li>
                 </ul>
@@ -80,6 +82,5 @@
     </div>
     <script src="game.js"></script>
     <script src="sudoku-generator.js"></script>
-    <script src="initialize-game.js"></script>
 </body>
 </html>

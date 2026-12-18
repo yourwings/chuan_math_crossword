@@ -135,7 +135,8 @@ h1 {
 }
 
 .input-area input {
-    width: 260px;
+    width: min(260px, 100%);
+    box-sizing: border-box;
     padding: 8px 10px;
     border-radius: 5px;
     border: 1px solid #ccc;
@@ -147,17 +148,22 @@ h1 {
     flex-direction: column;
     align-items: center;
     gap: 6px;
-    max-width: 360px;
+    width: min(100%, 380px);
 }
 
 .keyboard-row {
     display: flex;
-    gap: 6px;
+    width: 100%;
+    justify-content: center;
+    gap: clamp(2px, 1vw, 6px);
 }
 
 .key-button {
-    min-width: 32px;
-    padding: 6px 8px;
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 36px;
+    min-height: 42px;
+    padding: 6px 0;
     border-radius: 4px;
     background-color: #e0e0e0;
     color: #333;
@@ -168,7 +174,7 @@ h1 {
 }
 
 .key-button.wide {
-    min-width: 60px;
+    max-width: 100px;
 }
 
 button {

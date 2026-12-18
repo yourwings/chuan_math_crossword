@@ -166,11 +166,12 @@ h1 {
 /* 数独棋盘样式 */
 .sudoku-board {
     display: grid;
-    grid-template-columns: repeat(var(--board-size, 9), 1fr);
-    grid-template-rows: repeat(var(--board-size, 9), 1fr);
+    grid-template-columns: repeat(var(--board-size, 9), minmax(0, 1fr));
+    grid-template-rows: repeat(var(--board-size, 9), minmax(0, 1fr));
     gap: 1px;
     margin: 0 auto 20px;
     max-width: 450px;
+    aspect-ratio: 1;
     background-color: #000;
     padding: 3px;
     border: 2px solid #000;
@@ -192,7 +193,7 @@ h1 {
 
 .sudoku-cell {
     background-color: #fff;
-    aspect-ratio: 1;
+    box-sizing: border-box;
     display: flex;
     justify-content: center;
     align-items: center;
@@ -312,7 +313,12 @@ h1 {
 /* 选中和错误状态 */
 .sudoku-cell.selected {
     background-color: #e3f2fd;
+    outline: 3px solid #087f70;
+    outline-offset: -3px;
+    z-index: 1;
 }
+
+.sudoku-cell.selected .notes { background: transparent; }
 
 .sudoku-cell.fixed {
     color: #333;
@@ -532,6 +538,7 @@ h1 {
 }
 
 #solve-btn {
+    color: white;
     background-color: #9C27B0;
 }
 
@@ -625,20 +632,22 @@ input:checked + .toggle-slider:before {
     display: none;
     position: fixed;
     z-index: 1000;
-    transition: all 0.2s ease-in-out;
+    width: min(228px, calc(100vw - 20px));
+    max-height: calc(100dvh - 20px);
+    overflow-y: auto;
+    box-sizing: border-box;
 }
 
 .number-pad-title {
     font-weight: bold;
     margin-bottom: 10px;
     color: #333;
-    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
 }
 
 .number-pad-title .mode-indicator {
-    position: absolute;
-    right: 5px;
-    top: 0;
     font-size: 0.8em;
     padding: 2px 6px;
     border-radius: 10px;
@@ -662,7 +671,8 @@ input:checked + .toggle-slider:before {
     background-color: #fff;
     border: 1px solid #ddd;
     border-radius: 5px;
-    padding: 15px;
+    min-height: 44px;
+    padding: 10px 4px;
     font-size: 18px;
     cursor: pointer;
     transition: background-color 0.2s;
@@ -673,6 +683,7 @@ input:checked + .toggle-slider:before {
 }
 
 .number-btn[data-number="notes"] {
+    color: white;
     background-color: #9C27B0;
 }
 

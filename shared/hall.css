@@ -1,0 +1,71 @@
+*{box-sizing:border-box}
+body{margin:0;background:#f6faf9;color:#173d43;font:16px/1.45 "PingFang SC","Microsoft Yahei",sans-serif}
+.wrap{max-width:1216px;width:92%;margin:auto}
+header{background:white;border-bottom:1px solid #e4edea}
+header .wrap,nav,strong,button,#categories{display:flex;align-items:center;gap:9px}
+header .wrap{justify-content:space-between;height:78px}
+strong{font-size:24px;letter-spacing:1px}
+button{color:#416167;font:inherit;font-weight:600;cursor:pointer;border:none;background:transparent;border-radius:28px;justify-content:center;padding:11px 16px;transition:.16s}
+button:hover{background:#e4f4f0;color:#067766}
+button[aria-pressed=true],#random{background:#087f70;color:white;box-shadow:0 3px 0 #056b60}
+#sound{background:#f0f6f5;padding:12px}
+.banner{margin-top:24px;isolation:isolate;position:relative;background:linear-gradient(105deg,#d6f6ea,#bcf0ea 58%,#a4e5ef);border-radius:28px;padding:32px 5%;overflow:hidden}
+.banner:after{content:"";position:absolute;inset:0;background:url(adventure.svg) right center / auto 100% no-repeat;z-index:-1}
+h1{font-size:clamp(30px,3vw,44px);margin:0;letter-spacing:1px;color:#104d47}
+.banner p{margin:5px 0 21px;color:#386960;font-weight:500}
+#random{padding:12px 24px}
+#random:hover{transform:translateY(-2px)}
+#categories{gap:5px;margin:23px 0;flex-wrap:wrap}
+#categories button{padding:11px 19px}
+#games{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px;margin-bottom:60px}
+article{position:relative;background:white;border-radius:22px;box-shadow:0 4px 0 #e4eeeb,0 8px 18px #28433b08;transition:.18s}
+article:hover{transform:translateY(-4px);box-shadow:0 6px 0 #d7e8e3,0 12px 24px #28433b10}
+a{color:inherit;text-decoration:none;display:block;border-radius:inherit;overflow:hidden}
+.art{position:relative}
+.art svg{display:block;width:100%}
+.star{position:absolute;right:11px;top:11px;padding:8px;background:#ffffffde;color:#728991}
+.star[aria-pressed=true]{background:white;color:#dc8b00;box-shadow:none}
+.star[aria-pressed=true] svg{fill:#ffcb39}
+.art b{position:absolute;left:12px;top:13px;background:#f86342;color:white;font-size:12px;border-radius:10px 10px 10px 3px;padding:4px 9px}
+.art b.resume{background:#087f70}
+.caption{padding:15px 18px 18px;position:relative}
+h2{margin:0 0 4px;font-size:20px}
+small{font-size:14px;color:#60787b}
+.caption svg{position:absolute;right:16px;top:19px;color:#73928e}
+.empty{grid-column:1/-1;padding:40px;text-align:center}
+.empty button{margin:12px auto;color:#087f70}
+@media(max-width:1000px){
+ #games{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+ #categories button{padding:10px 12px}
+ .banner:after{background-position:115% center;background-size:auto 88%}
+}
+@media(max-width:850px){
+ .banner:after{background-position:right -60px bottom;background-size:65% auto}
+ #categories{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+}
+@media(max-width:700px){
+ #games{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 12px}
+ header .wrap{height:66px}
+ strong{font-size:18px;gap:5px}
+ strong svg{width:32px}
+ nav{gap:2px}
+ nav span,.caption svg{display:none}
+ nav button,#sound{padding:9px}
+ .banner{padding:22px 16px 25px;margin-top:14px;border-radius:19px}
+ .banner:after{background-size:auto 92%;background-position:right -48px bottom}
+ h1{font-size:24px}
+ .banner p{display:none}
+ #random{margin-top:16px;font-size:14px;padding:9px 13px}
+ #categories{margin:15px 0}
+ #categories button{font-size:14px;padding:10px 0;gap:5px}
+ #categories svg{width:17px}
+ article{border-radius:16px}
+ .caption{padding:11px}
+ h2{font-size:16px;margin:0}
+ small{font-size:12px}
+ .star{top:4px;right:4px;padding:7px}
+ .star svg{width:17px;height:17px}
+ .art b{top:6px;left:6px;font-size:10px;padding:2px 5px}
+}
+@media(max-width:465px){.banner:after{background-size:295px auto;background-position:right -51px bottom}h1{font-size:21px}}
+@media(max-width:365px){.banner:after{background-size:234px auto}strong{font-size:16px}#categories svg{display:none}}

@@ -5,8 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>拼音小练兵</title>
     <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="../shared/play.css">
 </head>
-<body>
+<body class="xc" data-game="pinyin_game">
+  <script type="module" src="../shared/play.mjs"></script>
     <div class="game-container">
         <h1>拼音小练兵</h1>
         <div class="mode-switch">
@@ -61,6 +63,8 @@
                     <button class="key-button" data-key="b">B</button>
                     <button class="key-button" data-key="n">N</button>
                     <button class="key-button" data-key="m">M</button>
+                </div>
+                <div class="keyboard-row">
                     <button class="key-button wide" data-key="SPACE">空格</button>
                     <button class="key-button wide" data-key="BACKSPACE">退格</button>
                     <button class="key-button wide" data-key="CLEAR">清空</button>

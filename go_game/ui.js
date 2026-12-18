@@ -396,13 +396,11 @@ let currentGameState = GAME_STATE.WAITING_FOR_PLAYER;
 
 function getBoardPositionFromEvent(event) {
     const rect = canvas.getBoundingClientRect();
-    const x = event.clientX - rect.left;
-    const y = event.clientY - rect.top;
-    const cellSize = canvas.width / (getBoardSize() + 1);
-
+    // 棋盘按容器缩放后，指针和交叉点都使用屏幕上的 CSS 像素。
+    const intervals = getBoardSize() + 1;
     return {
-        row: Math.round((y - cellSize) / cellSize),
-        col: Math.round((x - cellSize) / cellSize)
+        row: Math.round((event.clientY - rect.top) * intervals / rect.height) - 1,
+        col: Math.round((event.clientX - rect.left) * intervals / rect.width) - 1
     };
 }
 

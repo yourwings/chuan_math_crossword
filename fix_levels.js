@@ -2,7 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const gameJsPath = path.join(__dirname, 'go_one_stroke', 'game.js');
+const gameJsPath = path.join(__dirname, 'go_one_stroke', 'levels.mjs');
 const content = fs.readFileSync(gameJsPath, 'utf8');
 
 const levelsMatch = content.match(/const levels = (\[[\s\S]*?\]);/);

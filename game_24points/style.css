@@ -43,6 +43,7 @@ h1 {
 }
 
 .game-mode-selector select {
+    max-width: 100%;
     padding: 8px 15px;
     border-radius: 5px;
     border: 1px solid #ccc;
@@ -59,6 +60,8 @@ h1 {
 }
 
 .number-card {
+    padding: 0;
+    color: #173d43;
     width: 80px;
     height: 120px;
     background-color: #e3f2fd;
@@ -104,7 +107,8 @@ h1 {
     border-radius: 5px;
     border: 1px solid #ccc;
     width: 60%;
-    min-width: 250px;
+    box-sizing: border-box;
+    min-width: min(250px, 100%);
 }
 
 .result-message {
@@ -295,50 +299,21 @@ button:disabled {
     width: 115px;
 }
 
-/* 响应式设计 */
+.expression-container button {
+    min-height: 44px;
+    border-radius: 12px;
+}
+
 @media (max-width: 600px) {
-    .number-card {
-        width: 60px;
-        height: 90px;
-        font-size: 28px;
-        display: flex !important; /* 强制显示数字卡片 */
+    .game-container :is(.game-mode-selector, .controls, .number-cards, .target-container, .expression-container, .result-message, .number-keyboard) {
+        margin: 10px auto;
     }
-    
-    .number-cards {
-        display: flex !important; /* 强制显示数字卡片容器 */
-        flex-wrap: wrap;
-        justify-content: center;
-        gap: 10px;
-        margin: 20px 0;
-    }
-    
-    #expression-input {
-        width: 100%;
-        margin-bottom: 10px;
-    }
-    
-    .expression-container {
-        flex-direction: column;
-        align-items: center;
-    }
-    
-    .expression-container button {
-        width: 100%;
-        margin: 5px 0;
-        display: block !important; /* 确保按钮显示 */
-    }
-    
-    #hint-btn {
-        display: inline-block !important; /* 强制显示提示按钮 */
-    }
-    
-    .keyboard-key {
-        width: 40px;
-        height: 40px;
-        font-size: 18px;
-    }
-    
-    .keyboard-key.wide {
-        width: 90px;
-    }
+    .number-cards { gap: 10px; }
+    .number-card { width: 60px; height: 64px; font-size: 28px; }
+    .expression-container { gap: 6px; }
+    .expression-container button { flex: 1; padding: 6px 2px; }
+    #expression-input { width: 100%; }
+    .number-keyboard { padding: 10px; }
+    .keyboard-key { width: 40px; height: 40px; font-size: 18px; }
+    .keyboard-key.wide { width: 90px; }
 }

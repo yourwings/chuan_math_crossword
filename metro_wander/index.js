@@ -4,7 +4,6 @@
 import { metroData } from './metro_data.js?v=cities';
 import { initSoloExploration, useHint, startGame as startSoloGame, nextQuestion } from './solo_exploration.js?v=cities';
 import { initSoloExplorationCreator, useCreatorHint, startGame as startCreatorGame } from './solo_exploration_creator.js?v=cities';
-import { initChallengeMode } from './challenge_mode.js?v=cities';
 import { displayDebugInfo } from './debug-info.js';
 
 // 将关键函数暴露给全局，以便在HTML中直接调用
