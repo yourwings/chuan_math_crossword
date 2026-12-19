@@ -306,3 +306,14 @@ button:hover {
         margin: 0 5px 10px;
     }
 }
+.puzzle-board .puzzle-cell {
+    aspect-ratio: 1;
+    margin: 0;
+    width: 100%;
+    border: none;
+    padding: 0;
+    min-width: 0;
+    touch-action: manipulation;
+}
+.puzzle-board .puzzle-cell:disabled { cursor: default; opacity: 1; }
+.puzzle-board .puzzle-cell.hint { color: #553b00; }

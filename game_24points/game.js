@@ -1,9 +1,12 @@
 import { generate, check } from './engine.mjs'
 
-const $ = id => document.getElementById(id)
+import { $, guard, onLeave } from '../shared/play.mjs'
 const input = $('expression-input')
 const mode = $('game-mode')
 const labels = { easy: '简单', medium: '中等', hard: '困难' }
+let currentMode = mode.value
+const pending = () => !!puzzle && !solved && !!input.value.trim()
+onLeave(() => pending() || score > 0)
 let puzzle, score = 0, seconds = 0, solved = false, hinted = false
 
 function message(text, type = '') {
@@ -12,7 +15,7 @@ function message(text, type = '') {
 }
 
 function nextPuzzle() {
-    puzzle = generate(mode.value)
+    puzzle = generate(currentMode)
     solved = hinted = false
     input.value = ''
     input.disabled = false
@@ -22,7 +25,7 @@ function nextPuzzle() {
         const card = document.createElement('button')
         card.className = 'number-card'
         card.textContent = number
-        card.onclick = () => { if (!solved) input.value += number }
+        card.onclick = () => { if (!solved && input.value.length + String(number).length <= input.maxLength) input.value += number }
         return card
     }))
     for (const id of ['next-btn', 'check-btn', 'clear-btn', 'hint-btn']) $(id).disabled = false
@@ -31,7 +34,7 @@ function nextPuzzle() {
 
 function submit() {
     if (!puzzle || solved) return
-    const error = check(input.value, puzzle, mode.value !== 'easy')
+    const error = check(input.value, puzzle, currentMode !== 'easy')
     if (error) return message(error, 'incorrect')
     solved = true
     score += 10
@@ -43,7 +46,7 @@ function submit() {
 $('start-btn').onclick = () => {
     $('start-btn').hidden = true
     $('next-btn').hidden = false
-    mode.disabled = true
+    if (puzzle) return
     nextPuzzle()
     setInterval(() => {
         seconds++
@@ -51,7 +54,7 @@ $('start-btn').onclick = () => {
         $('timer').textContent = '时间: ' + time.join(':')
     }, 1000)
 }
-$('next-btn').onclick = nextPuzzle
+$('next-btn').onclick = () => guard(pending(), nextPuzzle, null, '换一题', '当前输入的算式将清空。')
 $('check-btn').onclick = submit
 input.onkeydown = e => { if (e.key === 'Enter') submit() }
 $('clear-btn').onclick = () => {
@@ -67,6 +70,17 @@ $('hint-btn').onclick = () => {
     message('提示答案：' + puzzle.solution + ' = ' + puzzle.target, 'hint')
 }
 mode.onchange = () => {
+    const next = mode.value
+    mode.value = currentMode
+    if (next === currentMode || !(next === 'standard' || Object.hasOwn(labels, next))) return
+    if (puzzle) {
+        guard(pending(), () => {
+            mode.value = currentMode = next
+            nextPuzzle()
+        }, null, '切换难度', '会换一道新题，本局分数和时间保留。')
+        return
+    }
+    mode.value = currentMode = next
     $('target-number').textContent = mode.value === 'easy' ? '1～20' : 24
     $('level').textContent = '难度: ' + (labels[mode.value] || '标准')
 }
@@ -75,6 +89,6 @@ for (const key of document.querySelectorAll('.keyboard-key')) {
         if (!puzzle || solved) return
         if (key.textContent === '删除') input.value = input.value.slice(0, -1)
         else if (key.textContent === '清空') $('clear-btn').click()
-        else input.value += key.textContent
+        else if (input.value.length < input.maxLength) input.value += key.textContent
     }
 }

@@ -48,6 +48,19 @@ function place(j){
  if(stack.length===7){status('七块拼齐了！');win('拼图完成，七块都放对了！')}
  else status('拼对了！再选一块。')
 }
+function validDraft(d){
+ const index=i=>Number.isInteger(i)&&i>=0&&i<7
+ if(!Array.isArray(d?.slots)||d.slots.length!==7||!Array.isArray(d.pieces)||d.pieces.length!==7||
+   !Array.isArray(d.stack)||d.stack.length>=7||!d.stack.every(index)||new Set(d.stack).size!==d.stack.length)return false
+ if(!d.pieces.every((p,i)=>p&&Number.isInteger(p.turn)&&p.turn>=0&&p.turn<4&&typeof p.flip==='boolean'&&(!p.flip||i===6)))return false
+ const used=d.slots.filter(i=>i!==null)
+ return used.length===d.stack.length&&new Set(used).size===used.length&&
+  (d.selected===null||index(d.selected)&&!used.includes(d.selected))&&
+  d.stack.every(j=>{
+   const i=d.slots[j]
+   return index(i)&&signature(orient(levels[0][1][i],d.pieces[i].turn,d.pieces[i].flip))===signature(targets[j])
+  })
+}
 const win=rounds(levels.map(l=>l[0]),(i,draft)=>{
  targets=levels[i][1]
  const all=targets.flat(),w=Math.max(...all.map(p=>p[0])),h=Math.max(...all.map(p=>p[1]))
@@ -55,7 +68,7 @@ const win=rounds(levels.map(l=>l[0]),(i,draft)=>{
  polys=targets.map(p=>p.map(([x,y])=>[210+(x-w/2)*scale,119+(y-h/2)*scale]))
  pieces=targets.map((p,j)=>i===0?{turn:0,flip:false}:{turn:(i+j)%4,flip:j===6&&i%2===0})
  selected=help=drag=null;stack=[];slots=Array(7).fill(null)
- if(draft?.slots?.length===7&&draft.pieces?.length===7&&Array.isArray(draft.stack)){
+ if(validDraft(draft)){
   ;({slots,pieces,selected,stack}=draft)
  }
  $('ghost').replaceChildren()

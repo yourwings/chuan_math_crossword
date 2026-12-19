@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {runInNewContext} from 'node:vm'
 import {readFileSync} from 'node:fs'
 import {buildSync} from 'esbuild'
-import {deduction} from '../arithmetic_grid/engine.mjs'
+import {deduction,limits,blankCount} from '../arithmetic_grid/engine.mjs'
 
 // Exercise the real page handlers in a minimal DOM, without a network server.
 function launch(id,storage=new Map()){
@@ -67,15 +67,15 @@ test('一笔画支持松手续画、撤销、重开取消和过关切换',()=>{
  p.click(p.dialog,'下一关')
  assert.equal(+p.get('level').value,1)
 })
-test('算术格四档点击数字、运算符和提示，续玩再过关',()=>{
- for(let d=0;d<4;d++){
+test('算术格六档点击数字、运算符和提示，续玩再过关',()=>{
+ for(let d=0;d<limits.length;d++){
   let p=launch('arithmetic_grid')
   p.get('difficulty').selectedIndex=d
   p.get('difficulty').onchange()
   p.get('hint').click()
   const key=v=>p.click(p.get('pad'),v)
   let values
-  for(let step=0;step<3+d;step++){
+  for(let step=0;step<blankCount(d);step++){
    const buttons=p.get('board').children
    const i=buttons.findIndex(b=>b['aria-pressed']==='true')
    values=buttons.map(b=>b.textContent==='?'?null:/^\d+$/.test(b.textContent)?Number(b.textContent):b.textContent)
@@ -140,7 +140,7 @@ test('大厅筛选、收藏和取消收藏、随机选择、最近玩过与续�
  }
  const nodes=new Map([...readFileSync('index.html','utf8').matchAll(/id="([^"]+)"/g)].map(([,id])=>[id,new Node()]))
  const get=id=>nodes.get(id)
- const storage=new Map([['xc:recent','["tangram"]'],['xc:tangram:draft','{"level":0}']])
+ const storage=new Map([['xc:recent','["missing","tangram","tangram"]'],['xc:tangram:draft','{"level":0,"state":{"selected":2}}']])
  const js=buildSync({entryPoints:['shared/hall.mjs'],bundle:true,write:false,format:'iife'}).outputFiles[0].text
  const location={}
  runInNewContext(js,{
@@ -150,6 +150,15 @@ test('大厅筛选、收藏和取消收藏、随机选择、最近玩过与续�
  })
  const games=get('games')
  assert.equal(games.children.length,20)
+ get('search').value='杂货'
+ get('search').oninput()
+ assert.equal(games.children.length,1)
+ assert.match(games.children[0].innerHTML,/小川杂货店/)
+ get('search').value='找不到这个游戏'
+ get('search').oninput()
+ assert.equal(get('random').disabled,true)
+ get('random').click()
+ assert.equal(location.href,undefined)
  get('categories').children[5].click()
  assert.equal(games.children.length,2)
  games.children[0].button.click()
@@ -162,4 +171,16 @@ test('大厅筛选、收藏和取消收藏、随机选择、最近玩过与续�
  get('recent').click()
  assert.equal(games.children.length,1)
  assert.match(games.children[0].innerHTML,/继续玩/)
+})
+
+test('关卡和算术格忽略损坏的进度，不保留不能继续的草稿',()=>{
+ for(const id of ['go_one_stroke','count_shapes','match_math','tangram','arithmetic_grid']){
+  const storage=new Map([
+   ['xc:'+id+':level','9999'],['xc:'+id+':done','"bad"'],
+   ['xc:'+id+':draft',JSON.stringify({level:0,state:{slots:[],selected:100,sticks:1,choices:{},misses:'x'},d:0,puzzle:{}})]
+  ])
+  const page=launch(id,storage)
+  assert.equal(page.data(),null,id)
+  assert.ok(!page.dialog.open)
+ }
 })

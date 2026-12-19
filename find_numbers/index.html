@@ -14,15 +14,16 @@
         <div class="score-container">
             <div id="timer" class="timer">时间: 00:00</div>
             <div id="current-number" class="current-number">当前寻找: 1</div>
-            <div id="selection-count" class="selection-count">已选择: 0/2</div>
+            <div id="selection-count" class="selection-count">已选择: 0/1</div>
         </div>
         <div class="game-info">
-            <div id="game-status" class="game-status"></div>
+            <div id="game-status" role="status" class="game-status">从 1 找到 99，点开始游戏试试。</div>
         </div>
         <div id="game-board" class="game-board"></div>
         <div class="controls">
             <button id="start-btn">开始游戏</button>
             <button id="restart-btn">重新开始</button>
+            <button id="zoom-btn" aria-pressed="false" hidden>放大棋盘</button>
             <button id="back-btn">返回</button>
         </div>
         <div class="game-instructions">
@@ -34,7 +35,7 @@
                     <ul>
                         <li>游戏开始时，会生成一个18x18的随机数字棋盘（数字0-9）</li>
                         <li>你需要按顺序找出1到99的所有数字</li>
-                        <li>如果某个数字无法在棋盘上找到，系统会自动跳过</li>
+                        <li>个位数点一格，两位数按先后顺序点相邻两格，每个数都能找到</li>
                     </ul>
                     <p><strong>格子选择规则：</strong></p>
                     <ul>
@@ -57,6 +58,6 @@
         </div>
     </div>
     
-    <script src="game.js"></script>
+    <script type="module" src="game.js"></script>
 </body>
 </html>

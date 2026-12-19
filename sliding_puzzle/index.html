@@ -15,7 +15,7 @@
             <span>步数: </span>
             <span id="moves">0</span>
             <div id="timer" class="timer">时间: 00:00</div>
-            <div id="game-status" class="game-status"></div>
+            <div id="game-status" role="status" class="game-status"></div>
         </div>
         <div id="puzzle-board" class="puzzle-board"></div>
         <div class="controls">
@@ -31,7 +31,7 @@
             </div>
             <button id="start-btn">开始游戏</button>
             <button id="restart-btn">重新开始</button>
-            <button id="hint-btn" class="hidden">提示</button>
+            <button id="hint-btn" hidden>提示</button>
             <button id="back-btn">返回</button>
         </div>
         <div class="game-instructions">
@@ -46,6 +46,6 @@
             </div>
         </div>
     </div>
-    <script src="game.js"></script>
+    <script type="module" src="game.js"></script>
 </body>
 </html>

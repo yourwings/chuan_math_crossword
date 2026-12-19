@@ -81,3 +81,40 @@ body.xc{
  .xc .xc-play .meta select{max-width:53%;padding-inline:4px}
  .xc .xc-play .meta button{padding-inline:8px}
 }
+.xc .xc-controls{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:10px;padding:10px;margin:0 auto 14px;background:#f3f9f8;border-radius:16px;box-sizing:border-box;width:100%}
+.xc .xc-controls :is(select,button){margin:0;max-width:100%}
+.xc .xc-controls [hidden]{display:none!important}
+.xc .xc-controls .settings{margin:0;padding:0;gap:8px}
+.xc .xc-controls .setting-item{margin:0}
+.xc-play input:not([type=checkbox]){background:white;border:1px solid #b6d5d1;border-radius:12px;height:46px;font:inherit;font-size:18px;padding:6px 10px;color:var(--ink);text-align:center;min-width:0}
+.xc-play label{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.xc-play select{max-width:100%}
+.xc-play .setup{display:grid;gap:14px;text-align:left;margin:20px auto;max-width:420px}
+.xc-play .setup label{font-weight:600}
+.xc-play .setup :is(select,input){width:68%}
+.xc-play .setup .primary{margin-top:6px;min-height:50px}
+.xc-play .guide{background:#eff8f6;padding:20px 14px;border-radius:17px;line-height:1.65}
+.xc-play .guide h2{font-size:clamp(22px,5vw,30px);margin:4px 0}
+.xc-play .guide small{color:#47736f;font-size:15px}
+.xc-play .guide strong{color:#087f70}
+.xc-play .progress{height:7px;background:#e5f1ed;border-radius:8px;overflow:hidden;margin:12px auto}
+.xc-play .progress i{display:block;background:#15a28e;height:100%;transition:width .2s}
+.xc-play .problem{background:#f1f8f7;border-radius:18px;padding:20px 8px;margin:12px auto;color:#173d43}
+.xc-play .problem h2{margin:6px 0 0;font-size:clamp(23px,5vw,34px);line-height:1.4}
+.xc-play .problem mark{border-radius:8px;padding:1px 4px;background:#ffe3a1;color:#92571c}
+.xc-play .choices{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.xc-play .choices button{font-size:clamp(17px,4.8vw,23px);min-height:68px;padding:8px 2px;background:white;color:var(--ink);opacity:1}
+.xc-play button.good{background:#def8ea;color:#086943;border-color:#39b17f;opacity:1}
+.xc-play button.bad{background:#ffebe5;color:#ad3819;border-color:#ed9470;opacity:1}
+.xc-play .entry{display:flex;gap:8px;margin:12px 0}
+.xc-play .entry input{flex:1}
+.xc-play .entry input:disabled{opacity:1}
+.xc-play .keypad{max-width:370px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:auto}
+.xc-play .keypad button{font-size:19px;background:white}
+.xc-play .review-list{display:grid;gap:6px;text-align:left;max-height:45dvh;overflow:auto;padding:0;list-style:none}
+.xc-play .review-list li{border-radius:12px;background:#fff4e4;padding:12px;line-height:1.6;overflow-wrap:anywhere}
+@media(max-width:380px){.xc-play .setup label{font-size:14px}.xc-play .setup select{padding:6px;font-size:14px}}
+.xc-play #settings{display:grid;gap:14px}
+.xc-play #round[hidden]~#actions{display:none}
+.xc-play .key-row{display:contents}
+.xc-play .row.meta{font-variant-numeric:tabular-nums}

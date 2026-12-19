@@ -1,3 +1,4 @@
+import {generateBoardDigits} from './engine.mjs'
 // 游戏变量
 let gameBoard = [];
 let currentNumber = 1;
@@ -6,7 +7,7 @@ let timer;
 let seconds = 0;
 let gameStarted = false;
 let foundNumbers = [];
-let skippedNumbers = [];
+let messageTimeout;
 let totalSelections = 0;
 
 // 棋盘大小常量
@@ -21,6 +22,12 @@ const selectionCountElement = document.getElementById('selection-count');
 const gameStatusElement = document.getElementById('game-status');
 const startButton = document.getElementById('start-btn');
 const restartButton = document.getElementById('restart-btn');
+const zoomButton = document.getElementById('zoom-btn');
+zoomButton.onclick = () => {
+    const enlarged = gameBoardElement.classList.toggle('enlarged');
+    zoomButton.textContent = enlarged ? '完整棋盘' : '放大棋盘';
+    zoomButton.setAttribute('aria-pressed', String(enlarged));
+};
 const backButton = document.getElementById('back-btn');
 const toggleRulesButton = document.getElementById('toggle-rules');
 const rulesContent = document.getElementById('rules-content');
@@ -38,17 +45,18 @@ function initializeGame() {
     seconds = 0;
     gameStarted = true;
     foundNumbers = [];
-    skippedNumbers = [];
+    clearTimeout(messageTimeout);
     totalSelections = 0;
     
     // 更新UI
     timerElement.textContent = '时间: 00:00';
     currentNumberElement.textContent = `当前寻找: ${currentNumber}`;
-    selectionCountElement.textContent = '已选择: 0/2';
-    gameStatusElement.textContent = '';
+    updateSelectionCount();
+    gameStatusElement.textContent = currentNumber < 10 ? '点一格，找出目标数字。' : '先点十位，再点上下左右相邻的个位。';
     
-    // 生成棋盘
+    zoomButton.hidden = false;
     generateBoard();
+    gameBoardElement.scrollTo(0, 0);
     
     // 开始计时器
     if (timer) clearInterval(timer);
@@ -61,30 +69,9 @@ function initializeGame() {
 
 // 生成棋盘
 function generateBoard() {
-    // 清空棋盘元素
     gameBoardElement.innerHTML = '';
-    
-    // 生成随机数字棋盘
-    let board = [];
-    for (let i = 0; i < BOARD_SIZE; i++) {
-        let row = [];
-        for (let j = 0; j < BOARD_SIZE; j++) {
-            row.push(Math.floor(Math.random() * 10)); // 0-9的随机数字
-        }
-        board.push(row);
-    }
-    
-    // 验证棋盘上是否可以找到1-99的所有数字
-    let findableNumbers = validateBoard(board);
-    
-    // 记录无法找到的数字
-    skippedNumbers = [];
-    for (let num = 1; num <= MAX_NUMBER; num++) {
-        if (!findableNumbers.includes(num)) {
-            skippedNumbers.push(num);
-        }
-    }
-    
+    const board = generateBoardDigits();
+
     // 创建棋盘UI
     for (let i = 0; i < BOARD_SIZE; i++) {
         for (let j = 0; j < BOARD_SIZE; j++) {
@@ -105,48 +92,6 @@ function generateBoard() {
     // 保存棋盘数据
     gameBoard = board;
     
-    // 如果有跳过的数字，显示提示
-    if (skippedNumbers.length > 0) {
-        gameStatusElement.textContent = `注意：棋盘上找不到以下数字，将被跳过：${skippedNumbers.join(', ')}`;
-    }
-}
-
-// 验证棋盘上是否可以找到1-99的所有数字
-function validateBoard(board) {
-    let findableNumbers = [];
-    
-    // 检查单个格子的数字
-    for (let i = 0; i < BOARD_SIZE; i++) {
-        for (let j = 0; j < BOARD_SIZE; j++) {
-            let num = board[i][j];
-            if (num >= 1 && num <= MAX_NUMBER && !findableNumbers.includes(num)) {
-                findableNumbers.push(num);
-            }
-        }
-    }
-    
-    // 检查相邻格子组成的数字
-    for (let i = 0; i < BOARD_SIZE; i++) {
-        for (let j = 0; j < BOARD_SIZE; j++) {
-            // 检查右侧相邻
-            if (j < BOARD_SIZE - 1) {
-                let num = parseInt(`${board[i][j]}${board[i][j+1]}`);
-                if (num >= 1 && num <= MAX_NUMBER && !findableNumbers.includes(num)) {
-                    findableNumbers.push(num);
-                }
-            }
-            
-            // 检查下方相邻
-            if (i < BOARD_SIZE - 1) {
-                let num = parseInt(`${board[i][j]}${board[i+1][j]}`);
-                if (num >= 1 && num <= MAX_NUMBER && !findableNumbers.includes(num)) {
-                    findableNumbers.push(num);
-                }
-            }
-        }
-    }
-    
-    return findableNumbers.sort((a, b) => a - b);
 }
 
 // 处理格子点击
@@ -158,18 +103,19 @@ function handleCellClick(event) {
     const col = parseInt(cell.dataset.col);
     const value = parseInt(cell.dataset.value);
     
-    // 移除对已找到格子的点击限制，允许复用已找到的数字
-    // if (cell.classList.contains('found')) return;
-    
     // 如果格子已经被选中，取消选中
     if (cell.classList.contains('selected')) {
         cell.classList.remove('selected');
         selectedCells = selectedCells.filter(c => c.element !== cell);
         updateSelectionCount();
+        gameStatusElement.textContent = selectedCells.length ? '再点上下左右相邻的个位。' : '重新选一格。';
         return;
     }
     
-    // 如果已经选中了一个格子，检查新选择的格子是否与之相邻
+    if ((currentNumber < 10 || selectedCells.length === 2) && selectedCells.length) {
+        selectedCells.forEach(c => c.element.classList.remove('selected'));
+        selectedCells = [];
+    }
     if (selectedCells.length === 1) {
         const firstCell = selectedCells[0];
         const isAdjacent = (
@@ -182,12 +128,6 @@ function handleCellClick(event) {
             selectedCells[0].element.classList.remove('selected');
             selectedCells = [];
         }
-    }
-    
-    // 如果已经选中了2个格子，取消最早选中的格子
-    if (selectedCells.length >= 2) {
-        const oldestCell = selectedCells.shift();
-        oldestCell.element.classList.remove('selected');
     }
     
     // 选中当前格子
@@ -209,49 +149,20 @@ function handleCellClick(event) {
 
 // 更新选中计数
 function updateSelectionCount() {
-    selectionCountElement.textContent = `已选择: ${selectedCells.length}/2`;
+    selectionCountElement.textContent = `已选择: ${selectedCells.length}/${currentNumber < 10 ? 1 : 2}`;
 }
 
 // 检查选中的格子是否满足当前要找的数字
 function checkSelection() {
-    // 跳过无法找到的数字
-    while (skippedNumbers.includes(currentNumber) && currentNumber <= MAX_NUMBER) {
-        currentNumber++;
-        currentNumberElement.textContent = currentNumber > MAX_NUMBER ? '完成!' : `当前寻找: ${currentNumber}`;
-    }
-    
-    // 如果已经完成所有数字，结束游戏
-    if (currentNumber > MAX_NUMBER) {
-        endGame();
+    clearTimeout(messageTimeout);
+    const [first, second] = selectedCells;
+    if (currentNumber >= 10 && !second) {
+        gameStatusElement.textContent = '再点上下左右相邻的个位。';
         return;
     }
-    
-    // 检查选中的格子
-    if (selectedCells.length === 1) {
-        // 单个格子
-        if (selectedCells[0].value === currentNumber) {
-            foundNumber();
-        }
-    } else if (selectedCells.length === 2) {
-        // 检查两个格子是否相邻
-        const cell1 = selectedCells[0];
-        const cell2 = selectedCells[1];
-        
-        // 检查是否相邻（上下或左右）
-        const isAdjacent = (
-            (cell1.row === cell2.row && Math.abs(cell1.col - cell2.col) === 1) || // 左右相邻
-            (cell1.col === cell2.col && Math.abs(cell1.row - cell2.row) === 1)    // 上下相邻
-        );
-        
-        if (isAdjacent) {
-            // 组合数字（按选择顺序）
-            const combinedNumber = parseInt(`${cell1.value}${cell2.value}`);
-            
-            if (combinedNumber === currentNumber) {
-                foundNumber();
-            }
-        }
-    }
+    const value = second ? first.value * 10 + second.value : first.value;
+    if (value === currentNumber) foundNumber();
+    else gameStatusElement.textContent = `选中了 ${selectedCells.map(c=>c.value).join('')}，要找的是 ${currentNumber}。`;
 }
 
 // 找到数字后的处理
@@ -268,25 +179,19 @@ function foundNumber() {
     // 清空选中的格子
     selectedCells = [];
     
-    // 更新选中计数
+    currentNumber++;
     updateSelectionCount();
     
-    // 更新当前要找的数字
-    currentNumber++;
-    
-    // 跳过无法找到的数字
-    while (skippedNumbers.includes(currentNumber) && currentNumber <= MAX_NUMBER) {
-        currentNumber++;
-    }
     
     // 更新UI
     currentNumberElement.textContent = currentNumber > MAX_NUMBER ? '完成!' : `当前寻找: ${currentNumber}`;
     
     // 显示成功消息
-    gameStatusElement.textContent = `找到: ${currentNumber - 1}`;
-    setTimeout(() => {
+    gameStatusElement.textContent = currentNumber === 10 ? '接下来找 10，先点 1，再点相邻的 0。' : `找到: ${currentNumber - 1}`;
+    clearTimeout(messageTimeout);
+    messageTimeout = setTimeout(() => {
         if (gameStarted) {
-            gameStatusElement.textContent = '';
+            gameStatusElement.textContent = currentNumber < 10 ? '点一格，找出目标数字。' : '先点十位，再点上下左右相邻的个位。';
         }
     }, 2000);
     
@@ -315,7 +220,7 @@ function endGame() {
         用时: ${formatTime(seconds)}<br>
         总选择次数: ${totalSelections}<br>
         找到的数字: ${foundNumbers.length}个<br>
-        跳过的数字: ${skippedNumbers.length}个
+
     `;
     
     gameResultElement.innerHTML = resultText;
@@ -335,9 +240,7 @@ startButton.addEventListener('click', () => {
 });
 
 restartButton.addEventListener('click', () => {
-    if (confirm('确定要重新开始游戏吗？')) {
-        initializeGame();
-    }
+    initializeGame();
 });
 
 backButton.addEventListener('click', () => {

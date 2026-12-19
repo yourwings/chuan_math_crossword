@@ -1,23 +1,4 @@
-global.document = {
-  getElementById: () => ({
-    addEventListener: () => {},
-    style: {},
-    innerHTML: '',
-    textContent: ''
-  }),
-  createElement: () => ({
-    appendChild: () => {},
-    className: '',
-    textContent: '',
-    style: {}
-  })
-};
-
-global.window = { location: { href: '' } };
-
-require('./game.js');
-
-const list = global.chengyuList || (global.window && global.window.chengyuList) || [];
+import {idioms as list} from './bank.mjs'
 const uniqueList = Array.from(new Set(list));
 
 function hasSuccessorInList(idiom, listRef) {

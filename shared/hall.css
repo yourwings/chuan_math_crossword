@@ -69,3 +69,9 @@ small{font-size:14px;color:#60787b}
 }
 @media(max-width:465px){.banner:after{background-size:295px auto;background-position:right -51px bottom}h1{font-size:21px}}
 @media(max-width:365px){.banner:after{background-size:234px auto}strong{font-size:16px}#categories svg{display:none}}
+.finder{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 16px;color:#50736f;font-size:14px}
+.finder label{display:flex;gap:12px;align-items:center;padding:0 15px;border:1px solid #d6e5e2;border-radius:14px;background:white;width:min(330px,70%)}
+.finder input{min-width:0;width:100%;height:42px;border:0;background:transparent;color:#173d43;font:inherit;font-size:16px}
+.finder span{flex:none;width:14px;height:14px;border-radius:50%;border:2px solid #57867d;position:relative}
+.finder span:after{content:"";width:7px;height:2px;position:absolute;right:-6px;bottom:-3px;transform:rotate(45deg);background:#57867d}
+#random:disabled{opacity:.55;cursor:default}

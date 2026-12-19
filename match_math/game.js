@@ -50,8 +50,11 @@ function reset(){
 const win=rounds(levels.map(()=>true),(i,draft)=>{
  initial=sticks(levels[i]);reset()
  if(draft){
-  selected=draft.selected
-  if(draft.sticks)placed=new Set(draft.sticks)
+  if(draft.sticks===null&&initial.has(draft.selected))selected=draft.selected
+  else if(draft.selected===null&&Array.isArray(draft.sticks)&&draft.sticks.length===initial.size&&
+    new Set(draft.sticks).size===initial.size&&draft.sticks.every(s=>slots.includes(s))&&
+    draft.sticks.filter(s=>!initial.has(s)).length===1&&!valid(decode(new Set(draft.sticks))))placed=new Set(draft.sticks)
+  else return
   render()
   status(selected?'接着选一个虚线空位。':'点撤销，再移动一次。')
  }

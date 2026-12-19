@@ -13,7 +13,7 @@ const dialog=document.createElement('dialog')
 dialog.className='xc-dialog'
 dialog.setAttribute('aria-labelledby','xc-title')
 document.body.append(dialog)
-function show(title,message,actions,details){
+export function show(title,message,actions,details){
  dialog.oncancel=null
  dialog.replaceChildren()
  const h=document.createElement('h2'),p=document.createElement('p')
@@ -47,18 +47,49 @@ export function complete(message,next,label='下一关'){
  tone(true)
  show('挑战成功！',message,[[label,next],['看看答案'],['回大厅',()=>location.href='../index.html']])
 }
-export function guard(changed,action,cancel){
+export function guard(changed,action,cancel,label='重新开始',message='本局的操作将会清空。'){
  if(!changed)return action()
- show('要重新开始吗？','本局的操作将会清空。',[['继续玩',cancel],['重新开始',action]])
+ show('要'+label+'吗？',message,[['继续玩',cancel],[label,action]])
  dialog.oncancel=()=>{cancel?.();dialog.oncancel=null}
 }
-// Shared controls for the older standalone pages.
-if(!document.querySelector('.xc-play') && id!=='find_numbers'){
- for(const button of document.querySelectorAll('#restart-btn,#restart-game-btn,#retry-btn,#new-game-btn,#resetButton')){
-  button.addEventListener('click',e=>{
-   if(!e.isTrusted)return
-   e.stopImmediatePropagation()
-   guard(true,()=>button.click())
-  },true)
+// Only warn on exit when progress would actually be lost.
+let pending=()=>false
+export function onLeave(check){pending=check}
+if(id!=='metro_wander'){
+ const back=bar.querySelector?.('a')
+ if(back)back.onclick=e=>{
+  if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||!pending())return
+  e.preventDefault()
+  guard(true,()=>location.assign(back.href),null,'回大厅','离开后本局进度将丢失。')
  }
+ // Keep the same start row above the board on legacy games.
+ const root=document.querySelector('.game-container')
+ const start=$('start-btn'),restart=$('restart-btn')
+ if(root&&start&&restart){
+  const controls=start.closest('.controls')
+  if(controls){
+   controls.classList.add('xc-controls')
+   root.prepend(controls)
+   const sync=()=>{
+    start.hidden=start.disabled&&!restart.disabled
+    restart.hidden=restart.disabled
+   }
+   new MutationObserver(sync).observe(controls,{subtree:true,attributes:true,attributeFilter:['disabled']})
+   sync()
+  }
+  onLeave(()=>start.disabled&&!restart.disabled)
+ }
+ if(!document.querySelector('.xc-play')){
+  for(const button of document.querySelectorAll('#restart-btn,#resetButton')){
+   button.addEventListener('click',e=>{
+    if(!e.isTrusted)return
+    e.stopImmediatePropagation()
+    guard(true,()=>button.click())
+   },true)
+  }
+ }
+ // Legacy keyboard shortcuts must not play through a modal.
+ document.addEventListener('keydown',e=>{
+  if(dialog.open)e.stopImmediatePropagation()
+ },true)
 }

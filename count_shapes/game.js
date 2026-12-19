@@ -19,9 +19,14 @@ function review(delta){
  status('第 '+(index+1)+' 个'+level.name+'，从小到大数一数。')
 }
 const win=rounds(levels.map(l=>l.name),(i,draft)=>{
- saveRound(draft)
  level=levels[i];index=0;solved=false;attempts=0
  const n=level.shapes.length
+ if(draft&&(!Array.isArray(draft.choices)||draft.choices.length!==4||
+    new Set(draft.choices).size!==4||!draft.choices.includes(n)||
+    !draft.choices.every(v=>Number.isInteger(v)&&v>0&&Math.abs(v-n)<=3)||
+    !Array.isArray(draft.misses)||draft.misses.length>3||
+    !draft.misses.every(v=>v!==n&&draft.choices.includes(v))))draft=null
+ saveRound(draft)
  $('question').textContent='一共有多少个'+level.name+'？'
  $('progress').textContent='观察挑战'
  $('lines').innerHTML=level.shapes.filter(s=>s.size===1).map(s=>polygon(s)).join('')

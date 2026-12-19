@@ -1,3 +1,5 @@
+import {guard} from '../shared/play.mjs'
+let coverTimer
 // 游戏变量
 let gameBoard = [];
 let currentNumber = 1;
@@ -34,6 +36,8 @@ const returnHomeButton = document.getElementById('return-home-btn');
 
 // 初始化游戏
 function initializeGame() {
+    clearTimeout(coverTimer);
+    coverTimer = null;
     // 重置游戏状态
     gameBoard = [];
     currentNumber = 1;
@@ -98,7 +102,7 @@ function initializeGame() {
 
 // 处理格子点击
 function handleCellClick(event) {
-    if (!gameStarted) return;
+    if (!gameStarted || coverTimer) return;
     
     const index = parseInt(event.target.dataset.index);
     const value = parseInt(event.target.dataset.value);
@@ -169,7 +173,8 @@ function handleCellClick(event) {
         }
         
         // 错误的数字，延长显示时间后隐藏
-        setTimeout(() => {
+        coverTimer = setTimeout(() => {
+            coverTimer = null;
             event.target.textContent = '';
             
             // 单人模式下，每次猜错减1分（最低为0分）
@@ -264,6 +269,9 @@ startButton.addEventListener('click', () => {
 });
 
 restartButton.addEventListener('click', () => {
+    clearTimeout(coverTimer);
+    coverTimer = null;
+    restartButton.disabled = true;
     // 重置游戏状态但不自动开始计时
     // 重置游戏变量
     gameBoard = [];
@@ -344,15 +352,14 @@ toggleRulesButton.addEventListener('click', () => {
 });
 
 gameModeSelector.addEventListener('change', () => {
-    // 如果游戏已经开始，切换模式会重置游戏
-    if (gameStarted) {
-        if (confirm('切换游戏模式将重新开始游戏，确定要切换吗？')) {
-            initializeGame();
-        } else {
-            // 恢复之前的选择
-            gameModeSelector.value = gameMode;
-        }
-    }
+    if (!gameStarted) return;
+    const mode = gameModeSelector.value;
+    gameModeSelector.value = gameMode;
+    if (!['single','double'].includes(mode) || mode === gameMode) return;
+    guard(true, () => {
+        gameModeSelector.value = mode;
+        initializeGame();
+    }, null, '切换模式');
 });
 
 playAgainButton.addEventListener('click', () => {

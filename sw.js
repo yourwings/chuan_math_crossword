@@ -1,15 +1,15 @@
 // Only cache this project's static files. Never replay a previous room config.
-const CACHE_NAME='chuan-math-crossword-v22-game-hall'
+const CACHE_NAME='chuan-math-crossword-v23-practice'
 const CACHE_ASSETS=[
  './','./index.html','./manifest.json','./birthday_checker.js',
  './shared/adventure.svg','./shared/catalog.mjs','./shared/hall.css','./shared/hall.mjs',
  './shared/pictures.mjs','./shared/play.css','./shared/play.mjs','./shared/round.mjs',
- './go_one_stroke/levels.mjs',
- ...['arithmetic_grid','go_one_stroke','count_shapes','match_math','tangram'].flatMap(dir=>
+ './go_one_stroke/levels.mjs','./shared/practice.mjs','./shared/util.mjs',
+ './chengyu_chain/bank.mjs','./pinyin_game/bank.mjs',
+ ...['arithmetic_grid','go_one_stroke','count_shapes','match_math','tangram','pinyin_game','chengyu_chain','mental_arithmetic','chuan_grocery_store','find_numbers','sliding_puzzle'].flatMap(dir=>
    ['index.html','style.css','game.js','engine.mjs'].map(file=>'./'+dir+'/'+file)),
  './number_guess/index.html','./number_guess/style.css','./number_guess/game.mjs','./number_guess/engine.mjs',
  './sudoku/index.html','./sudoku/game.js','./sudoku/style.css','./sudoku/sudoku-generator.js',
- './mental_arithmetic/index.html','./mental_arithmetic/game.js','./mental_arithmetic/style.css',
  './game_24points/index.html','./game_24points/game.js','./game_24points/engine.mjs','./game_24points/style.css'
 ]
 self.addEventListener('install',event=>{

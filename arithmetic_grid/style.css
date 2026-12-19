@@ -10,3 +10,8 @@
 #pad button{padding:4px;font-size:17px}
 #pad.symbols{grid-template-columns:repeat(auto-fit,minmax(45px,1fr))}
 @media(max-width:480px){#pad{grid-template-columns:repeat(4,1fr)}}
+#board{grid-template-columns:repeat(5,minmax(0,1fr));container-type:inline-size}
+#board>*{min-width:0;width:100%;font-size:clamp(13px,6cqw,24px)}
+#board>*:not(:empty){font-variant-numeric:tabular-nums}
+#board .related{color:#175959}
+#board .long{font-size:clamp(12px,5cqw,18px)}

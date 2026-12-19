@@ -1,3 +1,19 @@
+// Reopening a round invalidates pending moves and rewards from the last one.
+const animations = new Set();
+function later(fn, delay) {
+    const id = setTimeout(() => { animations.delete(id); fn(); }, delay);
+    animations.add(id);
+}
+function animate(fn, delay) {
+    const id = setInterval(fn, delay);
+    animations.add(id);
+    return id;
+}
+function stopAnimation(id) {
+    clearInterval(id);
+    animations.delete(id);
+}
+
 // 骰子冒险游戏 - 游戏逻辑
 
 // 游戏变量
@@ -78,7 +94,8 @@ function toggleRules() {
 
 // 开始游戏
 function startGame() {
-    const playerCount = parseInt(playerCountSelector.value);
+    const playerCount = Number(playerCountSelector.value);
+    if (gameStarted || ![1,2,3,4].includes(playerCount)) return;
     
     // 初始化玩家
     players = [];
@@ -118,6 +135,7 @@ function startGame() {
 
 // 重新开始游戏
 function restartGame() {
+    animations.forEach(stopAnimation);
     // 重置游戏状态
     gameStarted = false;
     currentPlayerIndex = 0;
@@ -307,13 +325,13 @@ function rollDice() {
     // 动画效果：快速变换骰子点数
     let rollCount = 0;
     const maxRolls = 10;
-    const rollInterval = setInterval(() => {
+    const rollInterval = animate(() => {
         diceValue = Math.floor(Math.random() * 6) + 1;
         diceElement.textContent = diceValue;
         
         rollCount++;
         if (rollCount >= maxRolls) {
-            clearInterval(rollInterval);
+            stopAnimation(rollInterval);
             movePlayer();
         }
     }, 100);
@@ -347,7 +365,7 @@ function animatePlayerMovement(player, startPos, endPos) {
     updateGameStatus(`${player.name}掷出了${diceValue}点，正在移动...`);
     
     // 设置动画间隔
-    const moveInterval = setInterval(() => {
+    const moveInterval = animate(() => {
         // 移动一格
         currentPos++;
         
@@ -357,7 +375,7 @@ function animatePlayerMovement(player, startPos, endPos) {
         
         // 检查是否到达目标位置
         if (currentPos >= endPos) {
-            clearInterval(moveInterval);
+            stopAnimation(moveInterval);
             
             // 更新游戏状态
             updateGameStatus(`${player.name}掷出了${diceValue}点，从${startPos}移动到${endPos}`);
@@ -375,7 +393,7 @@ function animatePlayerMovement(player, startPos, endPos) {
                 handleSpecialCell(currentPos);
             } else {
                 // 没有特殊格子，切换到下一个玩家
-                setTimeout(() => {
+                later(() => {
                     nextPlayer();
                 }, 1000);
             }
@@ -402,7 +420,7 @@ function handleSpecialCell(position) {
         const steps = specialCell.params.steps;
         eventMessageElement.textContent = `${currentPlayer.name}踩到了前进${steps}格的特殊格子！`;
         
-        setTimeout(() => {
+        later(() => {
             const oldPosition = currentPlayer.position;
             let newPosition = oldPosition + steps;
             
@@ -431,7 +449,7 @@ function handleSpecialCell(position) {
             if (specialCells[newPosition] && newPosition < totalCells - 1) {
                 handleSpecialCell(newPosition);
             } else {
-                setTimeout(() => {
+                later(() => {
                     nextPlayer();
                 }, 1000);
             }
@@ -441,7 +459,7 @@ function handleSpecialCell(position) {
         const steps = specialCell.params.steps;
         eventMessageElement.textContent = `${currentPlayer.name}踩到了后退${steps}格的特殊格子！`;
         
-        setTimeout(() => {
+        later(() => {
             const oldPosition = currentPlayer.position;
             let newPosition = oldPosition - steps;
             
@@ -467,7 +485,7 @@ function handleSpecialCell(position) {
             if (specialCells[newPosition] && newPosition > 0) {
                 handleSpecialCell(newPosition);
             } else {
-                setTimeout(() => {
+                later(() => {
                     nextPlayer();
                 }, 1000);
             }
@@ -485,14 +503,21 @@ function handleSpecialCell(position) {
         
         // 添加提交事件
         document.getElementById('submit-math').addEventListener('click', () => {
-            const userAnswer = parseInt(document.getElementById('math-answer').value);
+            const input = document.getElementById('math-answer');
+            if (!/^-?\d+$/.test(input.value) || !Number.isSafeInteger(Number(input.value))) {
+                input.setCustomValidity('请输入整数答案');
+                input.reportValidity();
+                input.oninput = () => input.setCustomValidity('');
+                return;
+            }
+            const userAnswer = Number(input.value);
             
             if (userAnswer === problem.answer) {
                 // 答对了
                 eventMessageElement.textContent = `回答正确！${currentPlayer.name}额外前进1格。`;
                 eventActionElement.innerHTML = '';
                 
-                setTimeout(() => {
+                later(() => {
                     // 额外前进一格
                     const oldPosition = currentPlayer.position;
                     let newPosition = oldPosition + 1;
@@ -525,7 +550,7 @@ function handleSpecialCell(position) {
                 eventMessageElement.textContent = `回答错误！正确答案是${problem.answer}。${currentPlayer.name}后退1格。`;
                 eventActionElement.innerHTML = '';
                 
-                setTimeout(() => {
+                later(() => {
                     // 后退一格
                     const oldPosition = currentPlayer.position;
                     let newPosition = oldPosition - 1;
@@ -579,7 +604,7 @@ function handleComparisonAnswer(userAnswer, correctAnswer) {
         eventMessageElement.textContent = `回答正确！${currentPlayer.name}额外前进1格。`;
         eventActionElement.innerHTML = '';
         
-        setTimeout(() => {
+        later(() => {
             // 额外前进一格
             const oldPosition = currentPlayer.position;
             let newPosition = oldPosition + 1;
@@ -612,7 +637,7 @@ function handleComparisonAnswer(userAnswer, correctAnswer) {
         eventMessageElement.textContent = `回答错误！正确答案是${correctAnswer}。${currentPlayer.name}后退1格。`;
         eventActionElement.innerHTML = '';
         
-        setTimeout(() => {
+        later(() => {
             // 后退一格
             const oldPosition = currentPlayer.position;
             let newPosition = oldPosition - 1;

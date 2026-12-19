@@ -9,12 +9,13 @@ export function saveRound(state){
 export function rounds(labels,load,changed){
  const key=document.body.dataset.game
  const select=$('level')
- const done=new Set(read(key+':done',[]))
+ const done=new Set(read(key+':done',[]).filter(i=>Number.isInteger(i)&&i>=0&&i<labels.length))
  let index=read(key+':level',0)
  if(!Number.isInteger(index)||!labels[index])index=0
  const title=i=>(done.has(i)?'✓ ':'')+'第 '+(i+1)+' 关'+(labels[i]===true?'':' · '+labels[i])
  labels.forEach((_,i)=>select.add(new Option(title(i),i)))
  function start(i,draft){
+  if(!Number.isInteger(i)||i<0||i>=labels.length)return
   index=i
   select.value=i
   save(key+':level',i)
@@ -23,9 +24,9 @@ export function rounds(labels,load,changed){
  }
  function change(i){
   select.value=index
-  guard(changed(),()=>start(i))
+  guard(changed(),()=>start(i),null,i===index?'重新开始':'切换关卡')
  }
- select.onchange=()=>change(+select.value)
+ select.onchange=()=>{if(select.value!=='')change(+select.value);else select.value=index}
  $('reset').onclick=()=>change(index)
  if($('random'))$('random').onclick=()=>change((index+1+Math.floor(Math.random()*(labels.length-1)))%labels.length)
  const next=()=>start((index+1)%labels.length)

@@ -6,7 +6,7 @@ import {games} from '../shared/catalog.mjs'
 import {picture} from '../shared/pictures.mjs'
 import {levels} from '../go_one_stroke/levels.mjs'
 import {key,hint,remaining,starts} from '../go_one_stroke/engine.mjs'
-import {generate,lines,deduction,check,calc,limits,operators} from '../arithmetic_grid/engine.mjs'
+import {blankCount,generate,lines,deduction,check,calc,limits,operators} from '../arithmetic_grid/engine.mjs'
 import * as match from '../match_math/engine.mjs'
 import * as tangram from '../tangram/engine.mjs'
 import * as count from '../count_shapes/engine.mjs'
@@ -58,10 +58,10 @@ test('算术格每档 500 题，从提示逐步还原唯一解，并独立验算
  assert.ok(Number.isNaN(calc(2,'−',5)))
  assert.ok(Number.isNaN(calc(7,'÷',3)))
  assert.ok(Number.isNaN(calc(0,'÷',0)))
- for(let d=0;d<4;d++){
+ for(let d=0;d<limits.length;d++){
   for(let i=0;i<500;i++){
    const {values,blanks,answer}=generate(d)
-   assert.equal(blanks.length,3+d)
+   assert.equal(blanks.length,blankCount(d))
    assert.ok(answer.includes(operators(d).at(-1)))
    for(const v of answer)if(typeof v==='number')assert.ok(v>=0&&v<=limits[d]&&Number.isInteger(v))
    for(const _ of blanks){

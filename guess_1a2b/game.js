@@ -1,3 +1,4 @@
+import {guard,onLeave} from '../shared/play.mjs'
 document.addEventListener('DOMContentLoaded', () => {
     let targetNumber = '';
     let digitCount = 4;
@@ -24,7 +25,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 初始化游戏
     function initGame() {
-        digitCount = parseInt(digitCountSelect.value);
+        digitCount = Number(digitCountSelect.value);
+        if (![3,4,5].includes(digitCount)) digitCount = 4;
+        digitCountSelect.value = String(digitCount);
         targetNumber = generateTargetNumber(digitCount);
         attempts = 0;
         isGameOver = false;
@@ -38,7 +41,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // 不要直接设置 block，保留 CSS 中的 flex 布局
         gamePlayArea.style.display = ''; 
         
-        console.log('Target:', targetNumber); // 调试用
+
     }
 
     // 创建数字输入框
@@ -208,7 +211,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // 事件监听
-    newGameBtn.addEventListener('click', initGame);
+    newGameBtn.addEventListener('click', () => guard(pending(), initGame));
     
     backBtn.addEventListener('click', () => {
         window.location.href = '../index.html';
@@ -219,28 +222,28 @@ document.addEventListener('DOMContentLoaded', () => {
     // 监听物理键盘
     window.addEventListener('keydown', (e) => {
         if (isGameOver) return;
-        if (e.key >= '0' && e.key <= '9') {
+        if (e.altKey || e.ctrlKey || e.metaKey || e.target.matches('select')) return;
+        if (/^[0-9]$/.test(e.key)) {
             handleNumInput(e.key);
         } else if (e.key === 'Backspace') {
             handleBackspace();
-        } else if (e.key === 'Enter') {
+        } else if (e.key === 'Enter' && !e.repeat && !e.target.matches('button')) {
             handleGuess();
         } else if (e.key === 'Escape') {
             clearInputs();
         }
     });
 
+    const pending = () => !isGameOver && (attempts > 0 || currentInputIndex > 0);
+    onLeave(pending);
     digitCountSelect.addEventListener('change', () => {
-        // 如果游戏已经开始，询问是否重新开始
-        if (attempts > 0 && !isGameOver) {
-            if (confirm('更改位数将重新开始游戏，确定吗？')) {
-                initGame();
-            } else {
-                digitCountSelect.value = digitCount;
-            }
-        } else {
+        const next = Number(digitCountSelect.value);
+        digitCountSelect.value = String(digitCount);
+        if (![3,4,5].includes(next) || next === digitCount) return;
+        guard(pending(), () => {
+            digitCountSelect.value = String(next);
             initGame();
-        }
+        }, null, '更改位数');
     });
 
     playAgainBtn.addEventListener('click', () => {

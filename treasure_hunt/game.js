@@ -1,3 +1,4 @@
+import {guard,onLeave,show} from '../shared/play.mjs'
 // 小川数字宝藏 - 游戏逻辑
 
 // 游戏配置
@@ -206,7 +207,7 @@ function handleCellClick(row, col) {
   
   // 检查是否有足够的工具
   if (gameState.tools[gameState.selectedTool] <= 0) {
-    alert(`没有足够的${getToolName(gameState.selectedTool)}！`);
+    show('工具用完啦', '先选一个还有次数的工具。', [['知道了']]);
     return;
   }
   
@@ -237,9 +238,12 @@ function handleCellClick(row, col) {
   // 减少工具数量
   gameState.tools[gameState.selectedTool]--;
   
-  // 更新UI
+  if (!gameState.tools[gameState.selectedTool]) {
+    const available = Object.keys(gameState.tools).find(tool => gameState.tools[tool] > 0);
+    if (available) gameState.selectedTool = available;
+  }
   updateUI();
-  
+
   // 检查游戏是否结束
   checkGameOver();
 }
@@ -418,16 +422,6 @@ function renderLeaderboard() {
   });
 }
 
-// 获取工具名称
-function getToolName(tool) {
-  switch (tool) {
-    case 'shovel': return '铲子';
-    case 'drill': return '钻头';
-    case 'bomb': return '炸弹';
-    default: return '';
-  }
-}
-
 // 计算最优解分数
 function calculateOptimalScore(grid) {
   // 创建网格的副本，避免修改原始网格
@@ -563,14 +557,15 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
   
-  // 新游戏按钮
+  const pending = () => !gameState.isGameOver && gameState.revealedCells.some(row => row.some(Boolean));
+  onLeave(pending);
   newGameButton.addEventListener('click', () => {
-    initializeGame(true);
+    guard(pending() || leaderboard.length > 0, () => initializeGame(true), null, '换地图', '当前地图和这张地图的排行榜会清空。');
   });
   
   // 重试按钮
   retryButton.addEventListener('click', () => {
-    initializeGame(false);
+    guard(pending(), () => initializeGame(false));
   });
   
   // 返回主页按钮

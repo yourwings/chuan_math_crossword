@@ -11,21 +11,27 @@ export const games = [
  ['sudoku','小川数独',2,'让数字各就各位','按棋盘大小填入 1 到 4、6 或 9。每行、每列和每宫不能重复。'],
  ['sliding_puzzle','数字华容道',2,'滑动方块排顺序','点空位旁边的方块，把它移到空位。按从小到大的顺序排列，右下角留空。'],
  ['guess_number','小川猜数字',3,'单人或双人记忆翻牌','从 1 开始，依次翻出藏起来的数字。翻错时记住它的位置。双人模式轮流翻牌，比比谁找到的多。'],
- ['mental_arithmetic','口算练习',1,'练一练心算速度','选择难度和练习模式，算出答案后提交，注意看清运算符。'],
- ['find_numbers','小川找数字',3,'按顺序找出数字','先看当前目标，再在棋盘上点对应的数字。按从小到大的顺序找。'],
+ ['mental_arithmetic','口算练习',1,'练一练心算速度','选择题型、题量和时限。先算括号，再算乘除，最后算加减。填空题求方框里的数。答对得 10 分，限时完成有剩余时间奖励。'],
+ ['find_numbers','小川找数字',3,'按顺序找出数字','从 1 找到 99。个位数点一格，两位数先点十位，再点上下左右相邻的个位。用过的格子可以再选。'],
  ['game_24points','小川24点',1,'用四个数凑出 24','用加减乘除把四个数算成 24，每个数用一次。试试先凑出 3 和 8，或者 4 和 6。'],
  ['dice_adventure','骰子冒险',4,'1～4 人掷骰子闯关','轮到你时掷骰子，按点数前进。遇到特殊格子时按提示完成挑战，先到终点就赢。'],
- ['chuan_grocery_store','小川杂货店',1,'挑选商品，计算总价','选商品和数量，加入购物车。看看钱包里的钱够不够，再去结算。'],
+ ['chuan_grocery_store','小川杂货店',1,'挑选商品，计算总价','点商品加一件，用加减按钮调整数量。每样都能买多件，总价不能超过钱包里的钱。结算前可以核对小票。'],
  ['treasure_hunt','数字宝藏',4,'用工具挖出宝藏','选铲子、钻头或炸弹，再点要挖的格子。工具数量有限，尽量多找宝藏。'],
  ['go_game','围棋',4,'执黑棋，挑战电脑','黑棋先行，在棋盘交叉点落子。围住对方的棋子就能提子，双方连续停一手后结算。'],
  ['guess_1a2b','1A2B 猜数字',2,'推理数字和位置','猜一串互不重复的数字。A 表示数字和位置都对，B 表示数字对了但位置不对。'],
- ['chengyu_chain','成语接龙',5,'首尾相接的成语','看看上一个成语的最后一个字，选一个用这个字开头的成语接下去。'],
- ['pinyin_game','拼音小练兵',5,'读拼音，认词语','选择练习方式。根据汉字输入拼音，或看拼音选出对应的词语。']
+ ['chengyu_chain','成语接龙',5,'首尾相接的成语','选一个首字与上个成语末字相同的成语。每题有两次机会，两次都选错就结束本轮。'],
+ ['pinyin_game','拼音小练兵',5,'读拼音，认词语','看汉字写拼音，或读拼音选词。拼音可以不加空格和声调，ü 也可以输入 v。每题只能提交一次。']
 ].map(([id,title,category,subtitle,rule],i)=>({id,title,category,subtitle,rule,fresh:i<3,
  href:id+'/'+(id==='metro_wander'?'main':'index')+'.html'}))
 
 export function read(key, fallback) {
- try { return JSON.parse(localStorage.getItem('xc:'+key)) ?? fallback } catch { return fallback }
+ try {
+  const value=JSON.parse(localStorage.getItem('xc:'+key)) ?? fallback
+  if(Array.isArray(fallback)&&!Array.isArray(value))return fallback
+  if(key==='recent'||key==='favorites')return [...new Set(value)].filter(id=>games.some(g=>g.id===id))
+  if(typeof fallback==='boolean'&&typeof value!=='boolean')return fallback
+  return value
+ } catch { return fallback }
 }
 export function save(key, value) {
  try { localStorage.setItem('xc:'+key,JSON.stringify(value)) } catch { /* 隐私模式下仍可玩 */ }

@@ -1,11 +1,11 @@
 import {$,status,complete,guard} from '../shared/play.mjs'
 import {save,read} from '../shared/catalog.mjs'
-import {lines,isOp,operators,generate,check,deduction,limits} from './engine.mjs'
+import {lines,isOp,operators,generate,check,deduction,limits,validDraft} from './engine.mjs'
 $('game').innerHTML=`<div class="row stats"><label><input type="checkbox" id="timed"> 限时 5 分钟</label><span id="timer"></span><span id="score"></span></div>
 <div id="board"></div><div id="pad"></div>`
 let hintCell=null
 let d=read('grid:difficulty',0),puzzle,selected,values,history,finished,draft,started,expired
-if(![0,1,2,3].includes(d))d=0
+if(!Number.isInteger(d)||!limits[d])d=0
 const difficulty=$('difficulty')
 difficulty.selectedIndex=d
 const timed=$('timed')
@@ -37,7 +37,7 @@ function tick(){
 }
 function checkpoint(){
  save('arithmetic_grid:draft',dirty()?{
-  puzzle,d,selected,values,draft,history:history.slice(-30),timed:timed.checked,elapsed:Date.now()-started
+  puzzle,d,selected,values,draft,history:history.slice(-30),timed:!!timed.checked,elapsed:Date.now()-started
  }:null)
 }
 window.addEventListener('pagehide',checkpoint)
@@ -57,6 +57,7 @@ function render(){
   const blank=puzzle.blanks.includes(i)
   const cell=document.createElement(blank?'button':'div')
   cell.textContent=i===selected&&draft?draft:v??(equals.includes(i)?'=':blank?'?':'')
+  if(String(cell.textContent).length>=4)cell.classList.add('long')
   if(rows.some(l=>l.includes(i)||equals[lines.indexOf(l)]===i))cell.classList.add('related')
   if(blank){
    cell.disabled=finished
@@ -95,10 +96,13 @@ function input(k){
     render();status('输入 '+draft+'，点确认填入。')
     return
    }
-   if(k!=='确认'||!draft)return
+   if(k!=='确认')return
+   if(!draft)return status('先输入一个数字。',true)
    value=+draft
   }
  }
+ if(k==='清除'&&draft){draft='';render();return status('已清除输入。')}
+ if(values[selected]===value)return status('这个格子没有变化。')
  history.push({values:values.slice(),selected})
  values[selected]=value;draft=''
  const wrong=invalid()
@@ -138,11 +142,12 @@ $('hint').onclick=()=>{
 }
 $('reset').onclick=()=>guard(dirty(),()=>reset(false))
 $('next').textContent='下一题'
-$('next').onclick=$('random').onclick=()=>guard(dirty(),()=>reset(true))
+$('next').onclick=$('random').onclick=()=>guard(dirty(),()=>reset(true),null,'换一题')
 difficulty.onchange=()=>{
  const newD=difficulty.selectedIndex
  difficulty.selectedIndex=d
- guard(dirty(),()=>{d=newD;difficulty.selectedIndex=d;save('grid:difficulty',d);reset(true)})
+ if(!limits[newD]||newD===d)return
+ guard(dirty(),()=>{d=newD;difficulty.selectedIndex=d;save('grid:difficulty',d);reset(true)},null,'切换难度')
 }
 timed.onchange=()=>{
  timed.checked=!timed.checked
@@ -155,7 +160,7 @@ document.addEventListener('keydown',e=>{
  if(/^([0-9+−×÷]|确认|清除)$/.test(k)){e.preventDefault();input(k)}
 })
 const resume=read('arithmetic_grid:draft',null)
-if(resume?.d===d&&resume.puzzle?.answer?.length===25&&resume.values?.length===25){
+if(validDraft(resume,d)){
  ;({puzzle,selected,values,draft,history}=resume)
  timed.checked=resume.timed
  started=Date.now()-resume.elapsed
