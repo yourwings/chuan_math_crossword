@@ -4,11 +4,11 @@ import {levels,orient,alignment,center,signature} from './engine.mjs'
 
 $('game').innerHTML=`<svg id="puzzle" class="stage" viewBox="0 0 420 432" aria-label="七巧板拼图区">
  <g id="target"></g><g id="tray"></g><g pointer-events="none" id="ghost"></g>
- </svg><div class="row"><button id="turn">旋转 90°</button><button id="flip">翻面</button></div>`
+ </svg><div class="row"><button id="turn">旋转 90°</button><button id="flip">翻面</button><button id="guides" hidden>显示分块</button></div>`
 const colors=['#ed6551','#498de0','#e9a125','#1ab198','#916bda','#e76999','#78b347']
 const names=['红色大三角','蓝色大三角','中三角','正方形','紫色小三角','粉色小三角','平行四边形']
 const svg=$('puzzle')
-let targets,pieces,slots,selected,stack,drag,scale,polys,help
+let stage,guides,targets,pieces,slots,selected,stack,drag,scale,polys,help
 const shape=i=>orient(levels[0][1][i],pieces[i].turn,pieces[i].flip)
 const points=p=>p.map(a=>a.join(',')).join(' ')
 function fit(p,x,y,k){
@@ -23,7 +23,12 @@ function render(){
  $('flip').disabled=selected!==6
  $('undo').disabled=!stack.length||count===7
  $('hint').disabled=count===7
- $('target').innerHTML=polys.map((p,j)=>`<polygon points="${points(p)}" data-slot="${j}" fill="${colors[slots[j]]??(help===j?'#ffdc88':'#dae7eb')}" stroke="${help===j?'#e88019':'white'}" stroke-width="2" aria-label="位置 ${j+1}" role="button" tabindex="0"/>`).join('')
+ $('guides').hidden=stage<8||count===7
+ $('guides').textContent=guides?'隐藏分块':'显示分块'
+ $('guides').setAttribute('aria-pressed',String(guides))
+ // In the middle tier only the two large triangles are outlined.
+ const edge=j=>help===j?'#e88019':guides||slots[j]!==null||stage<16&&j<2?'white':'#dae7eb'
+ $('target').innerHTML=polys.map((p,j)=>`<polygon points="${points(p)}" data-slot="${j}" fill="${colors[slots[j]]??(help===j?'#ffdc88':'#dae7eb')}" stroke="${edge(j)}" stroke-width="2" aria-label="位置 ${j+1}" role="button" tabindex="0"/>`).join('')
  $('tray').innerHTML=pieces.map((_,i)=>{
   const x=59+(i%4)*101+(i>3?50:0),y=i<4?289:382
   const used=slots.includes(i)
@@ -61,7 +66,8 @@ function validDraft(d){
    return index(i)&&signature(orient(levels[0][1][i],d.pieces[i].turn,d.pieces[i].flip))===signature(targets[j])
   })
 }
-const win=rounds(levels.map(l=>l[0]),(i,draft)=>{
+const win=rounds(levels.map(([name],i)=>(i<8?'':i<16?'进阶 · ':'挑战 · ')+name),(i,draft)=>{
+ stage=i;guides=i<8
  targets=levels[i][1]
  const all=targets.flat(),w=Math.max(...all.map(p=>p[0])),h=Math.max(...all.map(p=>p[1]))
  scale=Math.min(380/w,205/h)
@@ -72,7 +78,8 @@ const win=rounds(levels.map(l=>l[0]),(i,draft)=>{
   ;({slots,pieces,selected,stack}=draft)
  }
  $('ghost').replaceChildren()
- render();status('把下方拼板拖进轮廓，也可以先点拼板再点位置。')
+ render()
+ status(i<8?'把下方拼板拖进轮廓，也可以先点拼板再点位置。':i<16?'只标出了两块大三角，试着猜猜剩下的分法。':'只看外轮廓拼一拼，卡住时可显示分块。')
 },()=>stack.length<7&&(stack.length>0||selected!==null))
 function pos(e){return new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse())}
 svg.onpointerdown=e=>{
@@ -114,6 +121,10 @@ svg.onkeydown=e=>{
  const {piece,slot}=e.target.dataset
  if(piece!==undefined)choose(+piece)
  if(slot!==undefined)place(+slot)
+}
+$('guides').onclick=()=>{
+ guides=!guides;help=null;render()
+ status(guides?'按分块线拼图，随时可以隐藏。':'分块已隐藏，继续试试。')
 }
 $('turn').onclick=()=>{
  const p=pieces[selected];p.turn=(p.turn+1)%4;render();status('转好了，再点目标位置。')

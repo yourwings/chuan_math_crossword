@@ -1,0 +1,24 @@
+.solo .play-column.configuring { display:block; height:auto; overflow:auto; }
+.configuring > :not(.setup), .play-column:not(.configuring) > .setup { display:none; }
+.setup, #popup { background:white; border:1px solid #dce3eb; padding:clamp(14px,2vw,24px); border-radius:16px; color:var(--ink); }
+.setup h2,#popup h2 { font-size:22px; margin:6px 0 12px; }
+.setup p,#popup p { color:#4c607c; font-size:14px; margin:6px 0 12px; }
+.setup label, .setup fieldset { display:grid; grid-template-columns:1fr 1.65fr; align-items:center; gap:8px; margin:12px 0; font-size:14px; font-weight:600; }
+.setup fieldset { padding:0; border:0; min-width:0; grid-template-columns:1fr 1fr; }
+.setup legend { padding:0; margin-bottom:4px; }
+.setup select { min-width:0; width:100%; border:1px solid #cad6e9; background:#f6f9ff; color:var(--ink); border-radius:9px; font:inherit; padding:8px; min-height:44px; }
+.setup .primary { width:100%; margin-top:4px; }
+.solo .travelers { align-items:center; padding-block:3px; }
+.travelers button { border:none; font-size:13px; background:none; color:var(--green); font-weight:700; padding:7px; }
+.solo .coach-copy { min-width:0; width:100%; }
+#current-path { white-space:nowrap; overflow:auto; }
+.solo .action-buttons { display:grid; grid-template-columns:auto auto auto 1fr; gap:5px; }
+.solo[data-mode=challenge] .action-buttons { grid-template-columns:auto auto 1fr; }
+.solo .action-buttons button { padding-inline:7px; min-width:0; }
+.urgent { color:#a13513; background:#ffebde; }
+#popup { width:min(400px,92vw); max-height:82dvh; box-shadow:0 20px 65px #16375429; }
+#popup::backdrop { background:#132c4f65; }
+#popup button { margin:4px; font-size:15px; padding:8px 12px; }
+#popup ol { max-height:42dvh; overflow:auto; padding-left:22px; font-size:14px; }
+#popup li { padding:8px 0; border-bottom:1px solid #dce3eb; }
+@media(min-width:768px){.solo .play-column.configuring { align-self:start; max-height:100%; }}

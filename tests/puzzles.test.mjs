@@ -79,31 +79,36 @@ test('算术格每档 500 题，从提示逐步还原唯一解，并独立验算
   }
  }
 })
-test('数图形 12 关的总数和去重',()=>{
- assert.deepEqual(count.levels.map(l=>l.shapes.length),[3,5,5,6,9,10,14,13,17,15,27,30])
+test('数图形 36 关的总数和去重',()=>{
+ assert.deepEqual(count.levels.map(l=>l.shapes.length),[3,5,5,6,9,10,14,13,17,15,27,30,8,20,18,16,12,35,40,10,48,36,32,55,19,31,20,63,35,24,78,24,91,44,93,96])
  for(const {shapes} of count.levels)assert.equal(new Set(shapes.map(s=>s.p.slice().sort().join())).size,shapes.length)
 })
-test('每道火柴算式初始不成立，一次移动能得到真等式，支持多解',()=>{
- assert.equal(match.levels.length,20)
+test('火柴算式 60 关验证最少移动次数和每种正确结果',()=>{
+ assert.equal(new Set(match.levels.map(match.format)).size,60)
  let multiple=false
- for(const q of match.levels){
+ for(const [i,q] of match.levels.entries()){
   assert.ok(!match.valid(q))
   const initial=match.sticks(q)
   assert.deepEqual(match.decode(initial),q)
-  const moves=match.solutions(initial)
+  const steps=match.moveLimit(i)
+  if(steps===2)assert.equal(match.solutions(initial).length,0)
+  const moves=match.solutions(initial,steps)
   assert.ok(moves.length,match.format(q))
   if(moves.length>1)multiple=true
-  for(const [from,to] of moves){
+  for(const path of moves){
    const changed=new Set(initial)
-   assert.ok(changed.delete(from));changed.add(to)
+   assert.equal(path.length,steps*2)
+   for(let j=0;j<path.length;j+=2){
+    assert.ok(changed.delete(path[j]));changed.add(path[j+1])
+   }
    assert.equal(initial.size,changed.size)
    assert.ok(match.valid(match.decode(changed)))
   }
  }
  assert.ok(multiple)
 })
-test('七巧板 8 关均能由标准七块旋转或翻面拼成，面积一致且内部不重叠',()=>{
- assert.equal(tangram.levels.length,8)
+test('七巧板 24 关均能由标准七块旋转或翻面拼成，面积一致且内部不重叠',()=>{
+ assert.equal(tangram.levels.length,24)
  // Separating axis test for convex polygons. Touching edges are allowed.
  function separate(a,b){
   return a.some(([x,y],i)=>{

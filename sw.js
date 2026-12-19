@@ -1,5 +1,5 @@
 // Only cache this project's static files. Never replay a previous room config.
-const CACHE_NAME='chuan-math-crossword-v23-practice'
+const CACHE_NAME='chuan-math-crossword-v24-routes'
 const CACHE_ASSETS=[
  './','./index.html','./manifest.json','./birthday_checker.js',
  './shared/adventure.svg','./shared/catalog.mjs','./shared/hall.css','./shared/hall.mjs',

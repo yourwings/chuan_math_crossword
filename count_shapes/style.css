@@ -2,3 +2,4 @@
 #answers,#review{margin-top:18px}
 #answers button{font-size:23px;padding:10px 0;width:20%;max-width:88px}
 #review b{min-width:67px}
+#answers input{width:46%;max-width:180px}#answers .primary{width:30%;font-size:17px}#review button{padding:7px}

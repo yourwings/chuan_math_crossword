@@ -184,3 +184,41 @@ test('关卡和算术格忽略损坏的进度，不保留不能继续的草稿',
   assert.ok(!page.dialog.open)
  }
 })
+
+test('双步火柴题可以逐步提示、撤回、保存第一步并在第二步结算',()=>{
+ for(let i=36;i<60;i++){
+  let game=launch('match_math',new Map([['xc:match_math:level',String(i)]]))
+  function step(){
+   for(let n=0;n<2;n++){
+    game.get('hint').click()
+    const highlighted=game.get('board').children.find(b=>b.className.includes('suggest'))
+    assert.ok(highlighted&&!highlighted.disabled)
+    highlighted.click()
+   }
+  }
+  step()
+  assert.equal(game.data().state.history.length,1)
+  game.get('undo').click()
+  assert.equal(game.data(),null)
+  step()
+  game=launch('match_math',game.storage)
+  assert.equal(game.get('progress').textContent,'1 / 2 根')
+  step()
+  assert.ok(game.dialog.open)
+  assert.equal(game.data(),null)
+ }
+})
+test('异形图手填模式拒绝小数，保存草稿并按大小回顾',()=>{
+ const page=launch('count_shapes',new Map([['xc:count_shapes:level','35']]))
+ const [entry,submit]=page.get('answers').children
+ entry.value='9.6';submit.click()
+ assert.equal(page.get('message').dataset.bad,true)
+ entry.value='96';entry.oninput()
+ const next=launch('count_shapes',page.storage)
+ assert.equal(next.get('answers').children[0].value,'96')
+ next.click(next.get('answers'),'提交')
+ assert.ok(next.dialog.open)
+ next.click(next.dialog,'看看答案')
+ next.get('group').click()
+ assert.notEqual(next.get('index').textContent,'1 / 96')
+})
