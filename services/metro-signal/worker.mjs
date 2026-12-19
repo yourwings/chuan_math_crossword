@@ -1,4 +1,5 @@
 // 每个房间由独立的 Durable Object 串行裁决。浏览器只能提交自己的操作。
+import { DessertMatch } from '../../dessert_master/room_match.mjs';
 import { RoomMatch } from '../../metro_wander/room_match.mjs';
 import { getMetroData } from '../../metro_wander/metro_data.js';
 const PROTOCOL = 3;
@@ -46,8 +47,11 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     let response;
     try {
-      const path = url.pathname.match(/^\/rooms\/(\d{6})\/(join|socket)$/);
-      const create = url.pathname === '/rooms' && request.method === 'POST';
+      const dessert = url.pathname.startsWith('/dessert/');
+      const namespace = dessert ? 'dessert' : 'room';
+      const pathname = dessert ? url.pathname.slice('/dessert'.length) : url.pathname;
+      const path = pathname.match(/^\/rooms\/(\d{6})\/(join|socket)$/);
+      const create = pathname === '/rooms' && request.method === 'POST';
       const join = path?.[2] === 'join' && request.method === 'POST';
       const socket = path?.[2] === 'socket' && request.method === 'GET';
       if (!create && !join && !socket) return new Response(JSON.stringify({ error: '接口不存在' }), { status: 404, headers: { ...cors, 'Content-Type': 'application/json' } });
@@ -77,12 +81,12 @@ export default {
       if (create) {
         for (let attempt = 0; attempt < 5; attempt++) {
           const code = String(100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000);
-          const room = env.ROOMS.get(env.ROOMS.idFromName(`room:${code}`));
-          response = await room.fetch('https://room/create', { method: 'POST', body: JSON.stringify({ code, name: input.name, city: input.city || 'beijing' }) });
+          const room = env.ROOMS.get(env.ROOMS.idFromName(`${namespace}:${code}`));
+          response = await room.fetch('https://room/create', { method: 'POST', body: JSON.stringify({ code, dessert, name: input.name, city: input.city || 'beijing' }) });
           if (response.status !== 409) break;
         }
       } else {
-        const room = env.ROOMS.get(env.ROOMS.idFromName(`room:${path[1]}`));
+        const room = env.ROOMS.get(env.ROOMS.idFromName(`${namespace}:${path[1]}`));
         const target = new URL(`https://room/${path[2]}`); target.search = url.search;
         // 家庭口令只在入口校验，不转存到房间或透传给其他玩家。
         response = await room.fetch(join ? new Request(target, { method: 'POST', body: JSON.stringify({ city: input.city, name: input.name, id: input.id, token: input.token, resume: input.resume === true }) }) : new Request(target, request));
@@ -113,7 +117,7 @@ export class SignalRoom {
       if (url.pathname === '/create') {
         if (room) return json({ error: '房间码已占用' }, 409);
         const input = await body(request), host = { id: id(), token: id(), name: label(input.name) };
-        room = { protocol: PROTOCOL, city: input.city, code: input.code, host: host.id, members: [host], locked: false, expires: Date.now() + TTL };
+        room = { protocol: PROTOCOL, dessert: input.dessert === true, city: input.city, code: input.code, host: host.id, members: [host], locked: false, expires: Date.now() + TTL };
         await this.ctx.storage.put('room', room); await this.ctx.storage.setAlarm(room.expires);
         return json({ protocol: PROTOCOL, city: room.city, code: room.code, id: host.id, token: host.token, host: host.id });
       }
@@ -128,7 +132,8 @@ export class SignalRoom {
         if (existing) return json({ protocol: PROTOCOL, city: room.city, code: room.code, id: existing.id, token: existing.token, host: room.host });
         if (input.resume) return json({ error: '原座位已失效，请重新加入房间。' }, 409);
         if (room.locked) return json({ error: '本房间已开局，请等待房主创建新房间' }, 409);
-        if (room.members.length >= 5) return json({ error: '房间已满（最多 5 人）' }, 409);
+        const capacity = room.dessert ? 4 : 5;
+        if (room.members.length >= capacity) return json({ error: `房间已满（最多 ${capacity} 人）` }, 409);
         const member = { id: id(), token: id(), name: label(input.name, room.members) };
         room.members.push(member);
         await this.update(room);
@@ -160,7 +165,7 @@ export class SignalRoom {
     }
     const actor = requester?.deserializeAttachment()?.id;
     if (requester && online.get(actor) !== requester) return;
-    const match = RoomMatch.restore(getMetroData(room.city).stations, room.host, room.match);
+    const match = room.dessert ? DessertMatch.restore(room.host, room.match) : RoomMatch.restore(getMetroData(room.city).stations, room.host, room.match);
     const previousDeadline = match.nextDeadline;
     const removing = message?.type === 'remove' && actor === room.host && !room.locked && message.id !== actor;
     if (removing) {

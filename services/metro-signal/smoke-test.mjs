@@ -25,8 +25,10 @@ function socketURL(identity) {
   const url = new URL(`${base}/rooms/${identity.code}/socket`); url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   url.search = new URLSearchParams({ id: identity.id, token: identity.token }); return url;
 }
-async function connect(identity, address = ip) {
-  const ws = new WebSocket(socketURL(identity), { origin, headers: { 'CF-Connecting-IP': address } }); sockets.push(ws); ws.messages = [];
+async function connect(identity, address = ip, prefix = '') {
+  const url = socketURL(identity);
+  url.pathname = prefix + url.pathname;
+  const ws = new WebSocket(url, { origin, headers: { 'CF-Connecting-IP': address } }); sockets.push(ws); ws.messages = [];
   ws.on('message', raw => ws.messages.push(JSON.parse(raw)));
   await new Promise((resolve, reject) => { ws.once('open', resolve); ws.once('error', reject); }); return ws;
 }
@@ -102,6 +104,49 @@ async function playThree() {
   assert.fail('三人牌局未结算');
 }
 
+// Exercise the dessert namespace with independent sockets, including a mid-turn reconnect.
+async function playDessert() {
+  const address = '192.0.2.237';
+  const create = (path, expected=200) => post(path, {}, expected, origin, address);
+  const host = await create('/dessert/rooms');
+  const path = '/dessert/rooms/' + host.code + '/join';
+  const seats = [host, await create(path), await create(path), await create(path)];
+  await create(path, 409);
+  const peers = await Promise.all(seats.map(seat => connect(seat, address, '/dessert')));
+  const full = await wait(peers[0], m => m.members?.length === 4 && m.members.every(p => p.online));
+  const act = (i, kind, revision, extra = {}) => send(peers[i], {
+    type: 'command', command: {id: crypto.randomUUID(), kind, revision, ...extra}
+  });
+  peers.forEach((_,i) => act(i, 'ready', full.revision));
+  const ready = await wait(peers[0], m => m.canStart);
+  act(0, 'start', ready.revision);
+  const games = await Promise.all(peers.map(ws => wait(ws, m => m.game)));
+  games.forEach(({game:g}, i) => {
+    assert.equal(g.players[i].hand.length, i ? 5 : 4);
+    assert.equal(g.players[i].hand.includes('万能牌'), i >= 2);
+    assert.equal(g.deck.length, 36);
+    assert.ok(!Array.isArray(g.deck) && !Array.isArray(g.desserts));
+    assert.equal(g.players.filter(p => Array.isArray(p.hand)).length, 1);
+  });
+  act(1, 'draw', games[1].revision, {slot:'blind'});
+  await wait(peers[1], m => m.rejected);
+  act(0, 'draw', games[0].revision, {slot:'blind'});
+  const first = await wait(peers[0], m => m.game?.drawn === 1);
+  const other = await wait(peers[1], m => m.game?.drawn === 1);
+  assert.ok(first.lastDraw && !other.lastDraw);
+  assert.match(other.log.at(-1), /暗牌$/);
+  peers[0].close();
+  await wait(peers[1], m => m.paused);
+  peers[0] = await connect(host, address, '/dessert');
+  const restored = await wait(peers[0], m => m.synced);
+  assert.deepEqual(restored.game, first.game);
+  act(0, 'draw', restored.revision, {slot:'blind'});
+  await wait(peers[1], m => m.game?.turn === 1);
+  send(peers[0], {type:'close'});
+  await wait(peers[1], m => m.type === 'closed');
+  console.log('PASS: 甜点四人建房、私有手牌、越权拒绝、半回合断线恢复与解散。');
+}
+
 try {
   const health = await (await fetch(`${base}/health`)).json(); assert.equal(health.protocol, 3); assert.equal(health.configured, true);
   await post('/rooms', {}, 403, 'https://untrusted.example');
@@ -166,6 +211,7 @@ try {
   for (let i = 0; i < 31; i++) await post('/rooms', { passcode: 'wrong-password' }, i < 30 ? 403 : 429, origin, rateIP);
   console.log('PASS: 真实 Worker 口令、CORS、五人上限、身份防冒用、服务端裁判、拒绝伪造局面、跨房间隔离、锁房重连、大小和频率限制。');
 
+  await playDessert();
   await playThree();
 
   // 五个客户端均不加载游戏引擎，只有 Worker 发牌和裁决。

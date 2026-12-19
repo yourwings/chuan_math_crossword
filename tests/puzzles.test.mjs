@@ -11,8 +11,8 @@ import * as match from '../match_math/engine.mjs'
 import * as tangram from '../tangram/engine.mjs'
 import * as count from '../count_shapes/engine.mjs'
 
-test('20 个大厅入口、缩略图、共用导航和离线资源都存在',()=>{
- assert.equal(new Set(games.map(g=>g.href)).size,20)
+test('21 个大厅入口、缩略图、共用导航和离线资源都存在',()=>{
+ assert.equal(new Set(games.map(g=>g.href)).size,21)
  for(const g of games){
   const html=readFileSync(g.href,'utf8')
   assert.ok(html.includes('data-game="'+g.id+'"'))

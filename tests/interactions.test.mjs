@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {runInNewContext} from 'node:vm'
 import {readFileSync} from 'node:fs'
 import {buildSync} from 'esbuild'
+import {deal,choose,make,draw,standings} from '../dessert_master/engine.mjs'
 import {deduction,limits,blankCount} from '../arithmetic_grid/engine.mjs'
 
 // Exercise the real page handlers in a minimal DOM, without a network server.
@@ -149,7 +150,7 @@ test('大厅筛选、收藏和取消收藏、随机选择、最近玩过与续�
   window:{addEventListener(){}},navigator:{},location
  })
  const games=get('games')
- assert.equal(games.children.length,20)
+ assert.equal(games.children.length,21)
  get('search').value='杂货'
  get('search').oninput()
  assert.equal(games.children.length,1)
@@ -221,4 +222,36 @@ test('异形图手填模式拒绝小数，保存草稿并按大小回顾',()=>{
  next.click(next.dialog,'看看答案')
  next.get('group').click()
  assert.notEqual(next.get('index').textContent,'1 / 96')
+})
+
+test('甜点大师先按座次展示所有甜点，刷新保留算分页，手动公布结果后才能看到排名',()=>{
+ const g=deal('local',4)
+ while(!g.ended){
+  assert.ok(g.round<100)
+  const a=choose(g)
+  assert.ok(a.make!==undefined?make(g,a.make):draw(g,a.draw))
+ }
+ const storage=new Map([['xc:dessert_master:draft',JSON.stringify(g)]])
+ const p=launch('dessert_master',storage)
+ assert.ok(p.get('players').hidden)
+ assert.ok(p.get('table').hidden)
+ assert.ok(p.get('curtain').hidden)
+ assert.equal(p.get('round').textContent,'算一算')
+ const result=p.get('result')
+ assert.equal(result.className,'review')
+ assert.equal(result.children.length,5)
+ g.players.forEach((player,i)=>{
+  const section=result.children[i]
+  assert.equal(section.children[0].textContent,'玩家'+'一二三四'[i]+'的甜点')
+  assert.equal(section.children[1].children.length,player.won.length||1)
+ })
+ assert.equal(result.children.at(-1)['aria-label'],'查看最终结果')
+ assert.ok(p.data().ended)
+ result.children.at(-1).click()
+ assert.equal(result.className,'ranking')
+ assert.equal(p.get('round').textContent,'已结算')
+ assert.match(result.children[0].textContent,new RegExp('玩家'+'一二三四'[standings(g)[0].id]))
+ assert.equal(p.data(),null)
+ result.children.at(-1).click()
+ assert.equal(result.className,'review')
 })

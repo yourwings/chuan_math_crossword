@@ -1,0 +1,37 @@
+#lobby{max-width:560px;margin:auto;padding:14px 20px;background:#fffaf4;border:1px solid var(--line);border-radius:22px;box-shadow:0 5px #e9cdb8;text-align:center;overflow-wrap:anywhere}
+#lobby.playing{max-width:1000px;box-shadow:none;padding:4px 14px;margin-bottom:6px}
+#lobby p{font-size:14px;color:var(--muted)}
+#lobby #connection{color:var(--rose);margin:6px}
+#connection:empty{display:none}
+.room-strip,#rematch,#invite,.join-line,#seats>div{display:flex;align-items:center;gap:10px;justify-content:center}
+.room-strip{justify-content:space-between;font-size:15px}
+.room-strip a{color:var(--rose);text-decoration:none;font-weight:600}
+#welcome{display:flex;justify-content:center;margin:15px 0 5px}
+#welcome svg{width:23%}
+#lobby h2{display:block;font-size:22px}
+#lobby button,#lobby input{min-height:44px;border:1px solid #debdac;background:white;border-radius:12px;font:inherit;padding:8px 12px;color:inherit}
+#lobby button{font-weight:600}
+#lobby button:disabled{opacity:.55}
+#lobby button.room-primary{background:var(--rose);border-color:var(--rose);color:white}
+#lobby #exit{min-height:36px;font-size:13px}
+#access{max-width:390px;margin:0 auto 16px}
+#access label{display:flex;align-items:center;gap:8px;margin:12px 0}
+#access input{min-width:0;flex:1}
+#access #create{width:100%}
+.join-line{margin:16px 0 12px;padding-top:16px;border-top:1px dashed #debda6}
+#invite{margin-top:12px;background:#fff0e9;border-radius:14px;padding:12px}
+#qr{max-width:48%;height:auto!important;border-radius:10px}
+#room-code{display:block;font-size:clamp(21px,5vw,32px);letter-spacing:.08em;margin:6px auto}
+#invite #copy{font-size:13px;padding:5px}
+#seats>div{background:white;padding:5px 10px;border:1px solid var(--line);border-radius:14px;margin:8px 0;font-size:14px}
+#seats svg{width:42px;flex:none}
+#seats b{text-align:left}
+#seats span{margin-left:auto;color:var(--mint);white-space:nowrap}
+#seats button{font-size:13px;padding:5px;min-width:40px}
+#rematch{margin:10px 0}
+@media(max-width:480px){
+ #lobby{padding:10px}
+ #lobby.playing{padding:4px 7px}
+ .room-strip{font-size:13px;gap:4px}
+ #lobby #exit{padding:6px}
+}

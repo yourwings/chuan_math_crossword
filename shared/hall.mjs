@@ -1,3 +1,4 @@
+import {edition as dessertEdition} from '../dessert_master/recipes.mjs'
 import {games,categories,icon,read,save,soundButton} from './catalog.mjs'
 import {picture} from './pictures.mjs'
 const $=id=>document.getElementById(id)
@@ -43,6 +44,7 @@ function render(){
   const draft=read(g.id+':draft',null)
   const resume=draft&&(
    Number.isInteger(draft.level)&&draft.level>=0&&draft.state&&typeof draft.state==='object'||
+   g.id==='dessert_master'&&draft.edition===dessertEdition&&Array.isArray(draft.players)||
    g.id==='arithmetic_grid'&&Array.isArray(draft.puzzle?.blanks)||
    g.id==='chuan_grocery_store'&&!draft.paid&&Array.isArray(draft.cart)&&draft.cart.some(n=>Number.isInteger(n)&&n>0)
   )

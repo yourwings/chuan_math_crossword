@@ -15,6 +15,7 @@ const board=rect(84,12,112,112,'#f7be69')+Array.from({length:5},(_,i)=>line('M96
 const train=rect(88,16,104,97,blue,22)+rect(96,33,88,45,ink)+rect(136,32,7,47,blue)+rect(124,21,32,7,'white')+dot(107,93,8,'white')+dot(173,93,8,'white')+line('M110 113l-9 10m69-10 9 10M120 96h40',ink,7)
 const match=(x,y,a)=>rot(a,x,y,rect(x-6,y-47,12,94,'#ebac56',4)+rect(x-4,y-44,4,84,'#ffdc86',2)+rect(x-9,y-51,18,26,'#ef5e4f',9))
 const art={
+ dessert_master:['#ffe2d5',rect(65,105,150,11,'white',6)+rect(84,56,112,53,'#e5995c',14)+rect(84,76,112,11,'#fff3cc',3)+rect(82,48,116,22,'#f78da1',10)+dot(94,66,12,'#f78da1')+dot(123,65,14,'#f78da1')+dot(157,66,13,'#f78da1')+dot(185,65,12,'#f78da1')+dot(111,44,15,'white')+dot(168,44,15,'white')+dot(140,33,21,red)+line('M140 21l-10-8m10 8 11-9',green,7)+dot(132,32,3,'#fff7c3')+dot(147,37,3,'#fff7c3')],
  count_shapes:['#ceefff',rect(69,48,69,66,blue,12)+dot(171,83,35,yellow)+'<path d="M135 14L84 94H186Z" stroke="#fff" stroke-width="4" fill="#ff785d" stroke-linejoin="round"/>'+txt(135,82,'?',39)],
  tangram:['#ffedbd',rot(8,140,67,['90,17 190,17 140,67','90,17 140,67 90,117','90,117 115,92 165,92 140,117','140,117 190,67 190,117','115,92 140,67 165,92','140,67 165,42 190,67 165,92','165,42 190,17 190,67'].map((p,i)=>`<polygon points="${p}" stroke="white" stroke-width="2" fill="${[red,blue,purple,green,yellow,'#ff91b8','#76c846'][i]}"/>`).join(''))],
  match_math:['#ffdfcf',match(90,66,15)+match(139,66,90)+match(139,66,0)+match(195,66,15)],

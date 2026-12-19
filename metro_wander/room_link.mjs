@@ -8,7 +8,9 @@ export function serviceURL(value) {
   return url.origin;
 }
 export class RoomLink {
-  constructor(url, hooks = {}) {
+  constructor(url, hooks = {}, game = 'metro') {
+    this.prefix = game === 'dessert' ? '/dessert' : '';
+    this.storageKey = game === 'dessert' ? 'dessert-room' : 'metro-room';
     this.url = serviceURL(url); this.hooks = hooks; this.stopped = false;
     this.announced = new Set(); this.ready = false; this.failures = 0;
     this.stats = { drops: 0, recoveredProbes: 0, rtt: null, lastIssue: '' };
@@ -18,11 +20,11 @@ export class RoomLink {
   get connected() { return this.ready && this.socket?.readyState === 1; }
   async open(name, code, passcode, resume = false, city = 'beijing') {
     let saved = {};
-    const key = `metro-room:${this.url}:${code}`;
+    const key = `${this.storageKey}:${this.url}:${code}`;
     if (code) { try { saved = JSON.parse(sessionStorage.getItem(key) || '{}'); } catch { /* private browsing */ } }
     let res;
     try {
-      res = await fetch(`${this.url}/rooms${code ? `/${code}/join` : ''}`, {
+      res = await fetch(`${this.url}${this.prefix}/rooms${code ? `/${code}/join` : ''}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: saved?.id, token: saved?.token, name, passcode, resume, city, protocol: 3 }), signal: AbortSignal.timeout(15000)
       });
@@ -38,7 +40,7 @@ export class RoomLink {
     if (data.protocol !== 3) throw new Error('连接服务版本较旧，请维护者更新 Cloudflare 服务后再试。');
     if (!data.city && city === 'chengdu' && !code) throw new Error('当前房间服务还不支持成都，请先更新 Cloudflare 服务。');
     this.identity = data;
-    try { sessionStorage.setItem(`metro-room:${this.url}:${data.code}`, JSON.stringify({ id: data.id, token: data.token })); } catch { /* private browsing */ }
+    try { sessionStorage.setItem(`${this.storageKey}:${this.url}:${data.code}`, JSON.stringify({ id: data.id, token: data.token })); } catch { /* private browsing */ }
     this.hooks.identity?.(data); this.connect();
     this.pulse = setInterval(() => this.tick(), HEARTBEAT_MS);
   }
@@ -47,7 +49,7 @@ export class RoomLink {
     clearTimeout(this.reconnect); clearTimeout(this.watchdog); clearTimeout(this.errorTimer);
     const previous = this.socket; this.socket = null; this.ready = false;
     previous?.close();
-    const url = new URL(`${this.url}/rooms/${this.identity.code}/socket`);
+    const url = new URL(`${this.url}${this.prefix}/rooms/${this.identity.code}/socket`);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     url.search = new URLSearchParams({ id: this.self, token: this.identity.token });
     const ws = this.socket = new WebSocket(url);

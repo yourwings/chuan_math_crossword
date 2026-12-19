@@ -1,12 +1,13 @@
 // Only cache this project's static files. Never replay a previous room config.
-const CACHE_NAME='chuan-math-crossword-v24-routes'
+const CACHE_NAME='chuan-math-crossword-v28-dessert'
 const CACHE_ASSETS=[
  './','./index.html','./manifest.json','./birthday_checker.js',
  './shared/adventure.svg','./shared/catalog.mjs','./shared/hall.css','./shared/hall.mjs',
  './shared/pictures.mjs','./shared/play.css','./shared/play.mjs','./shared/round.mjs',
  './go_one_stroke/levels.mjs','./shared/practice.mjs','./shared/util.mjs',
  './chengyu_chain/bank.mjs','./pinyin_game/bank.mjs',
- ...['arithmetic_grid','go_one_stroke','count_shapes','match_math','tangram','pinyin_game','chengyu_chain','mental_arithmetic','chuan_grocery_store','find_numbers','sliding_puzzle'].flatMap(dir=>
+ './dessert_master/board.mjs','./dessert_master/recipes.mjs','./dessert_master/art.mjs',
+ ...['dessert_master','arithmetic_grid','go_one_stroke','count_shapes','match_math','tangram','pinyin_game','chengyu_chain','mental_arithmetic','chuan_grocery_store','find_numbers','sliding_puzzle'].flatMap(dir=>
    ['index.html','style.css','game.js','engine.mjs'].map(file=>'./'+dir+'/'+file)),
  './number_guess/index.html','./number_guess/style.css','./number_guess/game.mjs','./number_guess/engine.mjs',
  './sudoku/index.html','./sudoku/game.js','./sudoku/style.css','./sudoku/sudoku-generator.js',

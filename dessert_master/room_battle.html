@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+ <title>甜点大师 · 朋友对战</title>
+ <link rel="stylesheet" href="../shared/play.css">
+ <link rel="stylesheet" href="style.css">
+ <link rel="stylesheet" href="room.css">
+</head>
+<body class="xc" data-game="dessert_master">
+ <section id="lobby">
+  <div class="room-strip"><a href="index.html">‹ 单机 / 同屏</a><b id="room-title">朋友对战</b><button id="exit" hidden>离开</button></div>
+  <div id="access">
+   <div id="welcome"></div>
+   <h2>邀请朋友一起做甜点</h2>
+   <p>2～4 人，每人一台设备。大家使用同一个家庭口令。</p>
+   <label>昵称<input id="nickname" maxlength="12" placeholder="不填则自动分配" autocomplete="off"></label>
+   <label>家庭口令<input id="pass" type="password" maxlength="128" autocomplete="off"></label>
+   <button id="create" class="room-primary">创建新房间</button>
+   <div class="join-line"><input id="code" aria-label="房间码" placeholder="6 位房间码" inputmode="numeric" maxlength="6" autocomplete="off"><button id="join">加入房间</button></div>
+   <small id="local-help" hidden>本机测试口令为 local-family，需要启动本机房间服务。</small>
+  </div>
+  <div id="waiting" hidden>
+   <div id="invite">
+    <canvas id="qr" aria-label="邀请二维码"></canvas>
+    <div><small>分享房间码</small><strong id="room-code"></strong><button id="copy">复制邀请链接</button></div>
+   </div>
+   <p id="invite-tip">朋友扫码或输入房间码，再填写家庭口令。邀请链接不含口令。</p>
+   <div id="seats"></div>
+  </div>
+  <p id="connection" role="status"></p>
+  <div id="rematch" hidden><button id="prepare" class="room-primary">准备</button><button id="begin">开始对局</button></div>
+ </section>
+ <main id="board" hidden></main>
+ <script type="module" src="room_battle.mjs"></script>
+</body></html>
